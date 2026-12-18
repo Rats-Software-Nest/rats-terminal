@@ -1,5 +1,10 @@
 # Histórico
 
+## Em desenvolvimento
+
+- Registrada a baseline 0-A da API do terminal hospedeiro e ampliados os testes de regressão de eventos, sessão, TrueColor e integração com o runtime.
+- Incluída a validação da documentação da baseline com Sphinx, MyST e Rustdoc.
+
 ## 0.1.0
 
 Tela alternativa, modo raw, mouse, foco, colagem, redimensionamento, restauração na saída e durante unwinding. TrueColor pode ser indicado por `COLORTERM`. A reversão em abortos ou sinais fatais depende do processo e do terminal.

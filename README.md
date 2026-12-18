@@ -10,3 +10,5 @@ Requer Rust 1.92 ou posterior. Em um checkout integrado, mantenha os repositóri
 cargo test --locked
 cargo doc --locked --no-deps
 ```
+
+Consulte o [guia do host](docs/guide/host.md) e o [relatório da baseline 0-A](docs/development/000-0a-baseline.md).
