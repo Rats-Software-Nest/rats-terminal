@@ -195,20 +195,61 @@ pub fn poll(timeout: Duration) -> io::Result<Option<Event>> {
     }
 }
 
+/// Preserva o caractere original do terminal, independentemente da tecla normalizada.
+fn committed_text(event: &ct::Event) -> Option<Event> {
+    let ct::Event::Key(event) = event else {
+        return None;
+    };
+    let ct::KeyCode::Char(ch) = event.code else {
+        return None;
+    };
+    let mods = modifiers(event.modifiers);
+    (event.kind != ct::KeyEventKind::Release
+        && !mods.control
+        && !mods.alt
+        && !mods.super_key
+        && !ch.is_control())
+    .then(|| Event::Text(ch.to_string()))
+}
+
 /// Executa a mesma aplicação Ratatui em um terminal interativo.
 pub fn run<A: View<M>, M>(mut runtime: Runtime<A, M>) -> io::Result<()> {
     let mut session = Session::open()?;
     while !runtime.exiting() {
         runtime.advance(Instant::now());
+        if let Some(request) = runtime.take_clipboard_request() {
+            let result = match request {
+                rats_runtime::Clipboard::Write(text) => execute!(
+                    session.terminal().backend_mut(),
+                    crossterm::clipboard::CopyToClipboard::to_clipboard_from(text)
+                ),
+                rats_runtime::Clipboard::Read => Err(io::Error::new(
+                    io::ErrorKind::Unsupported,
+                    "use o atalho de colagem do emulador de terminal",
+                )),
+            };
+            if let Err(err) = result {
+                runtime.dispatch(rats_runtime::Event::Input(Event::ClipboardError(
+                    err.to_string(),
+                )));
+            }
+        }
         runtime.draw(session.terminal())?;
         if runtime.exiting() {
             break;
         }
-        if let Some(event) = poll(runtime.wait_time())? {
-            if matches!(event, Event::Resize { .. }) {
-                runtime.invalidate();
+        if ct::poll(runtime.wait_time())? {
+            let event = ct::read()?;
+            let text = committed_text(&event);
+            if let Some(event) = normalize(event) {
+                if matches!(event, Event::Resize { .. }) {
+                    runtime.invalidate();
+                }
+                runtime.dispatch(rats_runtime::Event::Input(event));
             }
-            runtime.dispatch(rats_runtime::Event::Input(event));
+            if let Some(text) = text {
+                runtime.dispatch(rats_runtime::Event::Input(text));
+            }
         }
     }
     session.close()
@@ -217,6 +258,16 @@ pub fn run<A: View<M>, M>(mut runtime: Runtime<A, M>) -> io::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn preserves_capitalization_and_filters_control_shortcuts() {
+        let ev = |ch, mods| ct::Event::Key(ct::KeyEvent::new(ct::KeyCode::Char(ch), mods));
+        assert_eq!(
+            committed_text(&ev('A', ct::KeyModifiers::SHIFT)),
+            Some(Event::Text("A".into()))
+        );
+        assert_eq!(committed_text(&ev('a', ct::KeyModifiers::CONTROL)), None);
+    }
 
     #[test]
     fn normalizes_backtab() {
