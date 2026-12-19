@@ -12,7 +12,7 @@ permissions:
   contents: read
 
 jobs:
-  docs:
+  build-docs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v6
@@ -52,7 +52,7 @@ jobs:
           name: documentation
           path: rats-terminal/docs/_build/html/
   pages:
-    needs: docs
+    needs: build-docs
     if: github.event_name != 'pull_request' && vars.RATS_DOCS_PAGES == 'enabled'
     runs-on: ubuntu-24.04
     environment:
