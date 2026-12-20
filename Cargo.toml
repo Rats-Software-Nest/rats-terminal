@@ -10,5 +10,5 @@ publish = false
 [dependencies]
 ratatui = { version = "0.30.2", default-features = false, features = ["crossterm_0_29"] }
 crossterm = "0.29"
-rats-input = { path = "../rats-input", version = "0.1.0" }
-rats-runtime = { path = "../rats-runtime", version = "0.1.0" }
+rats-input = { git = "https://github.com/Rats-Software-Nest/rats-input", tag = "v0.1.1", version = "0.1.1" }
+rats-runtime = { git = "https://github.com/Rats-Software-Nest/rats-runtime", rev = "6c6680f693d7eb7d56ae29069b25ca990611812b", version = "0.1.0" }
