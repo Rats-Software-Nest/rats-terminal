@@ -528,8 +528,9 @@ source = "git+https://github.com/Rats-Software-Nest/rats-input?tag=v0.1.1#6d61aa
 [[package]]
 name = "rats-runtime"
 version = "0.1.0"
-source = "git+https://github.com/Rats-Software-Nest/rats-runtime?rev=6c6680f693d7eb7d56ae29069b25ca990611812b#6c6680f693d7eb7d56ae29069b25ca990611812b"
+source = "git+https://github.com/Rats-Software-Nest/rats-runtime?rev=d91f062dec9b3e757de1da8f6969030fb4f3455b#d91f062dec9b3e757de1da8f6969030fb4f3455b"
 dependencies = [
+ "libc",
  "ratatui",
  "rats-core",
  "rats-input",
