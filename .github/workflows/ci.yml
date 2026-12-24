@@ -32,3 +32,17 @@ jobs:
         env:
           RUSTUP_TOOLCHAIN: stable
         run: ./.github/scripts/check-features.sh
+  # Versão mínima declarada em rust-version no Cargo.toml.
+  msrv:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Instalar a versão mínima do Rust
+        run: |
+          version=$(sed -n 's/^rust-version = "\(.*\)"$/\1/p' Cargo.toml)
+          test -n "$version"
+          rustup toolchain install "$version" --profile minimal --component clippy
+          echo "RUSTUP_TOOLCHAIN=$version" >> "$GITHUB_ENV"
+      - run: ./.github/scripts/check-features.sh

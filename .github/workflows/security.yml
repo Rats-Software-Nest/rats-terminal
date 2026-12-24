@@ -1,0 +1,39 @@
+name: Segurança
+on:
+  push:
+    branches: [develop, main]
+  pull_request:
+    branches: [develop, main]
+  schedule:
+    - cron: '0 9 * * 1'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  deny:
+    name: Dependências (cargo-deny)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: EmbarkStudios/cargo-deny-action@v2
+        with:
+          command: check advisories bans licenses sources
+  audit:
+    name: Vulnerabilidades (cargo-audit)
+    runs-on: ubuntu-latest
+    env:
+      AUDIT_VERSION: '0.23.0'
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/cache@v4
+        id: cache
+        with:
+          path: ~/.cargo/bin/cargo-audit
+          key: cargo-audit-${{ runner.os }}-${{ env.AUDIT_VERSION }}
+      - if: steps.cache.outputs.cache-hit != 'true'
+        run: cargo install --locked cargo-audit --version "$AUDIT_VERSION"
+      - run: cargo audit --deny warnings

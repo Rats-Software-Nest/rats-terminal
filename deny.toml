@@ -1,0 +1,37 @@
+# Política de dependências verificada na CI com cargo-deny.
+
+[graph]
+all-features = true
+
+[advisories]
+yanked = "deny"
+
+[licenses]
+# Licenças permissivas, compatíveis com MIT OR Apache-2.0.
+allow = [
+    "Apache-2.0",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "ISC",
+    "MIT",
+    "Unicode-3.0",
+    "Zlib",
+]
+confidence-threshold = 0.9
+unused-allowed-license = "allow"
+
+[licenses.private]
+# As bibliotecas rats ainda não declaram licença no Cargo.toml.
+ignore = true
+
+[bans]
+multiple-versions = "warn"
+wildcards = "deny"
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
+
+# Bibliotecas do ecossistema rats, fixadas por tag ou rev.
+[sources.allow-org]
+github = ["Rats-Software-Nest"]

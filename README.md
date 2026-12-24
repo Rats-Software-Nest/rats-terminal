@@ -1,6 +1,6 @@
 # rats-terminal
 
-Tela alternativa, modo raw, mouse, foco, colagem, redimensionamento, restauração na saída e durante unwinding. TrueColor pode ser indicado por `COLORTERM`. A reversão em abortos ou sinais fatais depende do processo e do terminal.
+Biblioteca de terminal do ecossistema rats. O módulo `host` controla o terminal em que a aplicação Ratatui roda: tela alternativa, modo raw, mouse, foco, colagem, redimensionamento e restauração na saída, inclusive durante unwinding. O módulo `emulator` reserva o núcleo de emulação próprio, ainda não implementado.
 
 ## Features
 
@@ -30,4 +30,4 @@ Para validar contra um checkout local de uma irmã, use um patch temporário, se
 cargo test --config 'patch."https://github.com/Rats-Software-Nest/rats-input".rats-input.path="../rats-input"'
 ```
 
-Consulte o [guia do host](docs/guide/host.md) e o [relatório da baseline 0-A](docs/development/000-0a-baseline.md). O código do host está em `src/host/`.
+A documentação está em [`docs/`](docs/index.md): [instalação](docs/guide/installation.md), [uso do host](docs/guide/host.md), [arquitetura](docs/architecture/index.md), [logs](docs/reference/logs.md) e [contribuição](docs/development/contributing.md).

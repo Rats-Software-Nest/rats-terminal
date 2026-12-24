@@ -9,6 +9,7 @@
 - Host extraído de `src/lib.rs` para o módulo público `host` (entrega 0-B), sem mudança de comportamento. Os itens existentes continuam na raiz do crate.
 - Features `host` (padrão) e `emulator` (entrega 0-C). As dependências do host passam a ser opcionais. Quem já usa `default-features = false` precisa pedir `features = ["host"]`. O módulo `emulator` ainda não oferece API.
 - Logs estruturados do host com `tracing` (entrega 0-D): abertura, encerramento, falhas de restauração e totais do ciclo, sem conteúdo do terminal. A aplicação escolhe o coletor e o destino.
+- Documentação organizada em guia, arquitetura, referência e desenvolvimento, com publicação no GitHub Pages (entrega 0-E). A CI valida a versão mínima do Rust, vulnerabilidades conhecidas, licenças e origem das dependências.
 
 ## 0.1.0
 

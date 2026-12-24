@@ -1,0 +1,29 @@
+# Testes
+
+| Arquivo | O que cobre | Sistemas |
+| --- | --- | --- |
+| `tests/compatibility.rs` | Imports, assinaturas e tipos públicos | Todos |
+| `tests/host_events.rs` | Normalização de teclado, mouse, foco, colagem e redimensionamento | Todos |
+| `tests/host_session.rs` | Recusa sem TTY e valores de `COLORTERM` | Todos |
+| `tests/support/pty.rs` | Sessão, restauração, runtime e logs em um pseudoterminal privado | Linux |
+| `tests/support/collector.rs` | Coletor `tracing` usado pelos testes de log | Linux |
+
+Cada cenário de terminal roda em um subprocesso com PTY próprio, porque a sessão altera o estado global do terminal. O teste `subprocess` aparece como ignorado: ele é a entrada desses subprocessos e não deve ser chamado diretamente.
+
+Para rodar um cenário só:
+
+```sh
+cargo test --test host_session unwinding_restores_a_session
+```
+
+## Cobertura
+
+Com [cargo-llvm-cov](https://github.com/taiki-e/cargo-llvm-cov) instalado:
+
+```sh
+cargo llvm-cov --locked --all-features --summary-only
+```
+
+Em 24/12/2026, no Linux com Rust 1.97.0, a cobertura do host era de 95,56% das linhas (237 de 248) e 91,89% das regiões. Faltam as falhas de `enable_raw_mode` e de `poll`, e a falha de restauração em `Session::close`.
+
+A cobertura não é verificada na CI. As metas por componente (CI18) passam a valer quando o emulador tiver código.
