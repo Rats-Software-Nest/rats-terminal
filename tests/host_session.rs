@@ -72,5 +72,8 @@ fn subprocess() {
 }
 
 #[cfg(target_os = "linux")]
+#[path = "support/collector.rs"]
+mod collector;
+#[cfg(target_os = "linux")]
 #[path = "support/pty.rs"]
 mod linux;

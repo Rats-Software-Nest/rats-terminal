@@ -4,6 +4,7 @@
 //! Os mesmos itens são reexportados na raiz do crate.
 
 mod capabilities;
+mod diagnostics;
 mod events;
 mod restoration;
 mod runtime;
