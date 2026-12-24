@@ -4,6 +4,9 @@
 
 - rats-runtime sobe de `6c6680f` para `d91f062` (etapa 2A e camada raster), a mesma revisão usada por rats-wgpu e rats-widgets, para o grafo dos consumidores ter uma só cópia do runtime. Camadas raster são ignoradas no terminal.
 - Dependências rats (rats-input, rats-runtime) trocadas de `path = "../…"` por `git` com tag ou `rev` fixo, para o crate resolver como dependência Git. O CI deixa de clonar as irmãs lado a lado.
+- Registrada a baseline 0-A da API do terminal hospedeiro e ampliados os testes de regressão de eventos, sessão, TrueColor e integração com o runtime.
+- Incluída a validação da documentação da baseline com Sphinx, MyST e Rustdoc.
+- Host extraído de `src/lib.rs` para o módulo público `host` (entrega 0-B), sem mudança de comportamento. Os itens existentes continuam na raiz do crate.
 
 ## 0.1.0
 
