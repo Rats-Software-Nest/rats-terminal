@@ -27,3 +27,8 @@ jobs:
       - run: cargo +stable clippy --locked --all-targets --all-features --jobs 5 -- -D warnings
       - run: cargo +stable test --locked --all-features --jobs 5
       - run: cargo +stable test --locked --doc --jobs 5
+      - name: Combinações de features
+        shell: bash
+        env:
+          RUSTUP_TOOLCHAIN: stable
+        run: ./.github/scripts/check-features.sh

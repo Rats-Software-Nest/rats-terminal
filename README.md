@@ -2,6 +2,15 @@
 
 Tela alternativa, modo raw, mouse, foco, colagem, redimensionamento, restauração na saída e durante unwinding. TrueColor pode ser indicado por `COLORTERM`. A reversão em abortos ou sinais fatais depende do processo e do terminal.
 
+## Features
+
+| Feature | Padrão | Conteúdo |
+| --- | --- | --- |
+| `host` | Sim | Sessão, eventos e ciclo do rats-runtime no terminal hospedeiro. Linux, Windows e macOS. |
+| `emulator` | Não | Módulo reservado ao núcleo de emulação, ainda sem API. Linux inicialmente. |
+
+As duas são independentes. Com `default-features = false` e sem features, o crate não traz dependências.
+
 ## Desenvolvimento
 
 Requer Rust 1.92 ou posterior. As dependências rats vêm do GitHub por `git`, fixadas em tag de release ou em `rev` da `main`, então o crate compila isolado e também como dependência Git de outros projetos. Todos os consumidores devem usar a mesma referência para cada biblioteca, senão o Cargo trata as cópias como crates diferentes. Este crate usa `rats-input`, `rats-runtime`, `rats-core`.

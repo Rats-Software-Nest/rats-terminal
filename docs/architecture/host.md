@@ -1,5 +1,7 @@
 # Arquitetura do host
 
+O host é compilado pela feature `host`, ativa por padrão, e funciona no Linux, no Windows e no macOS.
+
 O host fica no módulo público `host`, em `src/host/`. Os submódulos são privados e a raiz do crate reexporta os mesmos itens, então `rats_terminal::Session` e `rats_terminal::host::Session` são o mesmo tipo.
 
 | Arquivo | Responsabilidade |

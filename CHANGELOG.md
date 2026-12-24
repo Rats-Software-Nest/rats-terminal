@@ -7,6 +7,7 @@
 - Registrada a baseline 0-A da API do terminal hospedeiro e ampliados os testes de regressão de eventos, sessão, TrueColor e integração com o runtime.
 - Incluída a validação da documentação da baseline com Sphinx, MyST e Rustdoc.
 - Host extraído de `src/lib.rs` para o módulo público `host` (entrega 0-B), sem mudança de comportamento. Os itens existentes continuam na raiz do crate.
+- Features `host` (padrão) e `emulator` (entrega 0-C). As dependências do host passam a ser opcionais. Quem já usa `default-features = false` precisa pedir `features = ["host"]`. O módulo `emulator` ainda não oferece API.
 
 ## 0.1.0
 
