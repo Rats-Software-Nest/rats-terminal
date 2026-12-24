@@ -11,6 +11,7 @@
 - Logs estruturados do host com `tracing` (entrega 0-D): abertura, encerramento, falhas de restauração e totais do ciclo, sem conteúdo do terminal. A aplicação escolhe o coletor e o destino.
 - Documentação organizada em guia, arquitetura, referência e desenvolvimento, com publicação no GitHub Pages (entrega 0-E). A CI valida a versão mínima do Rust, vulnerabilidades conhecidas, licenças e origem das dependências.
 - Consumidores rats-wgpu, rats-wak, rats-chatgpt e rats-music validados contra a nova estrutura (entrega 0-F), sem mudança necessária no uso de `run`.
+- `run` entrega `Event::Text` depois de `Event::Key` para cada caractere digitado, com a caixa original, e copia para o clipboard por OSC 52. Aplicações que inserem texto a partir de `Event::Key` e também tratam `Event::Text` precisam escolher um dos dois.
 
 ## 0.1.0
 

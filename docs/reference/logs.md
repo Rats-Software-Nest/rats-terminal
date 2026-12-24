@@ -31,12 +31,12 @@ Não direcione os logs para o stdout nem para o stderr do mesmo terminal enquant
 | `error_kind` | `std::io::ErrorKind` |
 | `error_code` | Código do sistema operacional, quando existe |
 | `recoverable` | `true` quando a operação pode ser tentada de novo |
-| `inputs`, `resizes` | Totais de eventos recebidos por `run`. `inputs` inclui os redimensionamentos |
+| `inputs`, `resizes` | Totais de eventos recebidos por `run`. `inputs` inclui os redimensionamentos, e uma tecla que também confirma texto conta uma vez |
 
 O texto de `message` é para leitura humana e pode mudar. Filtre por `event`.
 
 ## Privacidade e volume
 
-Nenhum nível registra teclas, texto colado, posição do mouse, conteúdo da tela, valor de `COLORTERM` ou a mensagem dos erros. O erro completo continua sendo devolvido a quem chamou a função.
+Nenhum nível registra teclas, texto digitado, colado ou copiado, posição do mouse, conteúdo da tela, valor de `COLORTERM` ou a mensagem dos erros. O erro completo continua sendo devolvido a quem chamou a função.
 
 A quantidade de eventos por sessão é fixa. `run` soma as entradas e registra só o total no fim. `poll`, `normalize` e `truecolor` não registram nada, e quem os usa diretamente recebe o erro pela API.
