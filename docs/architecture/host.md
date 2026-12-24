@@ -11,6 +11,7 @@ O host fica no módulo público `host`, em `src/host/`. Os submódulos são priv
 | `capabilities.rs` | `truecolor` |
 | `events.rs` | `normalize` e `poll` |
 | `runtime.rs` | `run`, que liga a sessão ao rats-runtime |
+| `diagnostics.rs` | Targets e identificadores dos [logs](../reference/logs.md) |
 
 `runtime.rs` usa a sessão e os eventos, e `session.rs` usa a restauração. Não há dependência no sentido contrário. Os erros continuam sendo `io::Error`, sem tipo próprio do host.
 

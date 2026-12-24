@@ -3,6 +3,7 @@ use std::{
     io::{self, IsTerminal, Read, Write},
     num::NonZeroUsize,
     panic::{AssertUnwindSafe, catch_unwind, resume_unwind},
+    path::Path,
     process::{Child, Stdio},
     thread,
     time::{Duration, Instant},
@@ -25,7 +26,9 @@ use rustix::{
     },
 };
 
-use super::{SCENARIO, child};
+use super::{SCENARIO, child, collector};
+
+const LOG: &str = "RATS_TERMINAL_TEST_LOG";
 
 const TIMEOUT: Duration = Duration::from_secs(10);
 const OPEN_SEQUENCE: &[&str] = &[
@@ -53,6 +56,10 @@ struct Pty {
 
 impl Pty {
     fn start(scenario: &str) -> Self {
+        Self::start_with(scenario, None)
+    }
+
+    fn start_with(scenario: &str, log: Option<&Path>) -> Self {
         let master =
             openpt(OpenptFlags::RDWR | OpenptFlags::NOCTTY | OpenptFlags::CLOEXEC).unwrap();
         grantpt(&master).unwrap();
@@ -85,6 +92,9 @@ impl Pty {
                 command.stdout(Stdio::null());
             }
             _ => {}
+        }
+        if let Some(path) = log {
+            command.env(LOG, path);
         }
         let child = command.spawn().unwrap();
         Self {
@@ -238,9 +248,152 @@ fn runtime_dispatches_input_and_redraws_after_resize_before_shutdown() {
     pty.finish(true);
 }
 
+/// Executa o cenário com coletor e devolve as linhas registradas.
+fn logged(scenario: &str, drive: impl FnOnce(&mut Pty)) -> Vec<String> {
+    let path = Path::new(env!("CARGO_TARGET_TMPDIR"))
+        .join(format!("host-{scenario}-{}.log", std::process::id()));
+    let mut pty = Pty::start_with(scenario, Some(&path));
+    drive(&mut pty);
+    pty.finish(false);
+    let log = std::fs::read_to_string(&path).unwrap();
+    std::fs::remove_file(path).unwrap();
+    log.lines().map(str::to_owned).collect()
+}
+
+/// Confere nível, target e campos de cada linha, na ordem.
+fn assert_log(log: &[String], expected: &[&[&str]]) {
+    assert_eq!(log.len(), expected.len(), "{log:#?}");
+    for (line, fields) in log.iter().zip(expected) {
+        for field in *fields {
+            assert!(
+                line.split('|').any(|part| part == *field),
+                "{field:?} ausente em {line:?}"
+            );
+        }
+    }
+}
+
+const READY: &[&str] = &[
+    "INFO",
+    "rats_terminal::host::session",
+    "event=host.session.ready",
+    "component=session",
+    "session_id=1",
+];
+
+#[test]
+fn logs_each_way_a_session_ends() {
+    for (scenario, reason) in [
+        ("close", "reason=close"),
+        ("drop", "reason=drop"),
+        ("unwind", "reason=unwind"),
+    ] {
+        let log = logged(scenario, |_| {});
+        let closed: &[&str] = &[
+            "INFO",
+            "rats_terminal::host::session",
+            "event=host.session.closed",
+            "session_id=1",
+            reason,
+        ];
+        assert_log(&log, &[READY, closed]);
+        assert!(log.iter().all(|line| line.contains("|duration_ms=")));
+    }
+}
+
+#[test]
+fn logs_rejected_and_failed_openings_with_their_category() {
+    let rejected: &[&str] = &[
+        "WARN",
+        "rats_terminal::host::session",
+        "event=host.session.rejected",
+        "error_kind=NotConnected",
+        "recoverable=true",
+    ];
+    assert_log(&logged("no-stdin-tty", |_| {}), &[rejected]);
+
+    let failed: &[&str] = &[
+        "ERROR",
+        "event=host.session.open_failed",
+        "stage=setup",
+        "error_kind=WouldBlock",
+        "error_code=11",
+    ];
+    let restoration: &[&str] = &[
+        "ERROR",
+        "rats_terminal::host::restoration",
+        "event=host.restoration.failed",
+        "session_id=1",
+        "recoverable=false",
+    ];
+    assert_log(&logged("partial-open", |_| {}), &[failed, restoration]);
+}
+
+#[test]
+fn logs_runtime_failure_before_the_session_ends() {
+    let log = logged("runtime-failure", |_| {});
+    assert_log(
+        &log,
+        &[
+            READY,
+            &["SPAN", "rats_terminal::host", "host.run", "session_id=1"],
+            &[
+                "ERROR",
+                "rats_terminal::host",
+                "event=host.runtime.failed",
+                "stage=draw",
+                "error_kind=WouldBlock",
+                "session_id=1",
+            ],
+            &["ERROR", "event=host.restoration.failed", "session_id=1"],
+        ],
+    );
+}
+
+#[test]
+fn runtime_logs_totals_and_never_the_typed_content() {
+    let typed = b"zyxwv";
+    let pasted = "segredo-colado";
+    let log = logged("runtime", |pty| {
+        pty.expect("draw:80x24");
+        for key in typed {
+            pty.master.write_all(&[*key]).unwrap();
+            pty.expect(&format!("key:{}", *key as char));
+        }
+        write!(pty.master, "\x1b[200~{pasted}\x1b[201~").unwrap();
+        // O Crossterm pode perder um SIGWINCH que chega junto com a entrada.
+        pty.expect("paste-received");
+        tcsetwinsize(&pty.slave, size(101, 37)).unwrap();
+        pty.expect("draw:101x37");
+        pty.master.write_all(b"q").unwrap();
+    });
+    // O número de linhas é fixo, sem relação com a quantidade de entradas.
+    assert_log(
+        &log,
+        &[
+            READY,
+            &["SPAN", "host.run", "session_id=1"],
+            &[
+                "DEBUG",
+                "rats_terminal::host",
+                "event=host.runtime.stopped",
+                "component=runtime",
+                "inputs=8",
+                "resizes=1",
+            ],
+            &["event=host.session.closed", "reason=close"],
+        ],
+    );
+    let log = log.join("\n");
+    assert!(!log.contains(pasted) && !log.contains("Char("), "{log}");
+}
+
 pub(super) fn run_scenario(scenario: &str) {
     // Crossterm can open /dev/tty. Make it resolve to the fixture's private PTY.
     setsid().unwrap();
+    if let Some(path) = std::env::var_os(LOG) {
+        collector::install(File::create(path).unwrap());
+    }
     if scenario.starts_with("no-") {
         assert_ne!(io::stdin().is_terminal(), io::stdout().is_terminal());
         let error = Session::open().err().expect("stream sem TTY");
@@ -250,6 +403,19 @@ pub(super) fn run_scenario(scenario: &str) {
     }
     ioctl_tiocsctty(io::stdin()).unwrap();
     match scenario {
+        "runtime-failure" => {
+            // Suspende a saída depois da abertura para o primeiro desenho falhar.
+            let (runtime, _) = Runtime::new(BlockedApp, Duration::from_secs(1), NonZeroUsize::MIN);
+            let stdout = dup(io::stdout()).unwrap();
+            let blocked = open("/dev/tty", OFlags::RDWR | OFlags::NONBLOCK, Mode::empty()).unwrap();
+            dup2_stdout(&blocked).unwrap();
+            let error = run(runtime).unwrap_err();
+            assert_eq!(error.kind(), io::ErrorKind::WouldBlock);
+            tcflow(&blocked, Action::OOn).unwrap();
+            dup2_stdout(stdout).unwrap();
+            // A restauração também falhou com a saída suspensa.
+            crossterm::terminal::disable_raw_mode().unwrap();
+        }
         "close" | "drop" | "unwind" => {
             let result = catch_unwind(AssertUnwindSafe(|| {
                 let mut session = Session::open().unwrap();
@@ -348,6 +514,10 @@ impl Application for TestApp {
                     Update::Idle
                 }
             }
+            Event::Input(Input::Paste(_)) => {
+                eprintln!("paste-received");
+                Update::Idle
+            }
             _ => Update::Idle,
         }
     }
@@ -361,5 +531,27 @@ impl View<()> for TestApp {
 
     fn shutdown(&mut self) {
         eprintln!("shutdown");
+    }
+}
+
+/// Suspende a própria saída ao desenhar, com stdout não bloqueante.
+struct BlockedApp;
+
+impl Application for BlockedApp {
+    type Event = Event<()>;
+
+    fn info(&self) -> AppInfo {
+        TestApp.info()
+    }
+
+    fn update(&mut self, _: Self::Event) -> Update {
+        Update::Idle
+    }
+}
+
+impl View<()> for BlockedApp {
+    fn draw(&self, frame: &mut Frame<'_>) {
+        frame.render_widget("bloqueado", frame.area());
+        tcflow(io::stdin(), Action::OOff).unwrap();
     }
 }

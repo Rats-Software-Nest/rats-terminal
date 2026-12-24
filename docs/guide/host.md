@@ -14,7 +14,7 @@ O host lê `COLORTERM` como indicação conservadora de TrueColor. Os valores ac
 
 ## Diagnóstico e licenciamento
 
-As operações de sessão e de leitura devolvem erros de I/O ao consumidor. A abertura sem stdin ou stdout interativo devolve `NotConnected`. A limpeza em `Drop` é uma tentativa e descarta erros. O commit da baseline carece de um arquivo de licença explícito.
+As operações de sessão e de leitura devolvem erros de I/O ao consumidor. A abertura sem stdin ou stdout interativo devolve `NotConnected`. A limpeza em `Drop` é uma tentativa: o erro não chega ao consumidor, mas é registrado nos [logs](../reference/logs.md). O commit da baseline carece de um arquivo de licença explícito.
 
 ## Compilação da documentação
 

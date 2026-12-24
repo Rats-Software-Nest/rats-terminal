@@ -11,6 +11,10 @@ Tela alternativa, modo raw, mouse, foco, colagem, redimensionamento, restauraç�
 
 As duas são independentes. Com `default-features = false` e sem features, o crate não traz dependências.
 
+## Logs
+
+O host emite eventos `tracing` sem instalar coletor. Veja o [catálogo de eventos](docs/reference/logs.md).
+
 ## Desenvolvimento
 
 Requer Rust 1.92 ou posterior. As dependências rats vêm do GitHub por `git`, fixadas em tag de release ou em `rev` da `main`, então o crate compila isolado e também como dependência Git de outros projetos. Todos os consumidores devem usar a mesma referência para cada biblioteca, senão o Cargo trata as cópias como crates diferentes. Este crate usa `rats-input`, `rats-runtime`, `rats-core`.

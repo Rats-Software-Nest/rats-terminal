@@ -9,8 +9,10 @@ guide/host
 architecture/host
 architecture/emulator
 reference/api
+reference/logs
 development/000-0a-baseline
 development/000-0b-host
 development/000-0c-features
+development/000-0d-logs
 changelog
 ```
