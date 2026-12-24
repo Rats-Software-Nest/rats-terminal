@@ -12,3 +12,9 @@ ratatui = { version = "0.30.2", default-features = false, features = ["crossterm
 crossterm = "0.29"
 rats-input = { git = "https://github.com/Rats-Software-Nest/rats-input", tag = "v0.1.1", version = "0.1.1" }
 rats-runtime = { git = "https://github.com/Rats-Software-Nest/rats-runtime", rev = "d91f062dec9b3e757de1da8f6969030fb4f3455b", version = "0.1.0" }
+
+[dev-dependencies]
+rats-core = { git = "https://github.com/Rats-Software-Nest/rats-core", rev = "94bf7655a67a9447ab08fd4b23e8ec194d745900", version = "0.1.0" }
+
+[target.'cfg(target_os = "linux")'.dev-dependencies]
+rustix = { version = "1.1", features = ["event", "process", "pty", "stdio", "termios"] }
