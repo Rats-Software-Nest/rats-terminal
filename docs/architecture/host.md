@@ -1,6 +1,18 @@
 # Arquitetura do host
 
-A implementação auditada concentra o host em `src/lib.rs`. Crossterm controla o modo raw, a tela alternativa, o cursor e a captura de mouse, foco e colagem. Ratatui oferece `Terminal<CrosstermBackend<Stdout>>`. rats-input fornece os tipos normalizados. rats-runtime dirige a aplicação e depende dos contratos de rats-core.
+O host fica no módulo público `host`, em `src/host/`. Os submódulos são privados e a raiz do crate reexporta os mesmos itens, então `rats_terminal::Session` e `rats_terminal::host::Session` são o mesmo tipo.
+
+| Arquivo | Responsabilidade |
+| --- | --- |
+| `session.rs` | `Session`: abertura, acesso ao terminal, fechamento e `Drop` |
+| `restoration.rs` | Reversão do terminal, usada pela sessão |
+| `capabilities.rs` | `truecolor` |
+| `events.rs` | `normalize` e `poll` |
+| `runtime.rs` | `run`, que liga a sessão ao rats-runtime |
+
+`runtime.rs` usa a sessão e os eventos, e `session.rs` usa a restauração. Não há dependência no sentido contrário. Os erros continuam sendo `io::Error`, sem tipo próprio do host.
+
+Crossterm controla o modo raw, a tela alternativa, o cursor e a captura de mouse, foco e colagem. Ratatui oferece `Terminal<CrosstermBackend<Stdout>>`. rats-input fornece os tipos normalizados. rats-runtime dirige a aplicação e depende dos contratos de rats-core.
 
 `run` abre a sessão, avança e desenha o runtime, consulta eventos e despacha entradas normalizadas. Redimensionamentos invalidam o desenho antes do despacho. O pedido de saída da aplicação aciona seu `shutdown` por meio do runtime e encerra a sessão.
 

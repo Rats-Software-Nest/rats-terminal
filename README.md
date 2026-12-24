@@ -17,4 +17,4 @@ Para validar contra um checkout local de uma irmã, use um patch temporário, se
 cargo test --config 'patch."https://github.com/Rats-Software-Nest/rats-input".rats-input.path="../rats-input"'
 ```
 
-Consulte o [guia do host](docs/guide/host.md) e o [relatório da baseline 0-A](docs/development/000-0a-baseline.md).
+Consulte o [guia do host](docs/guide/host.md) e o [relatório da baseline 0-A](docs/development/000-0a-baseline.md). O código do host está em `src/host/`.

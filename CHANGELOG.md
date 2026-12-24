@@ -6,6 +6,7 @@
 - Dependências rats (rats-input, rats-runtime) trocadas de `path = "../…"` por `git` com tag ou `rev` fixo, para o crate resolver como dependência Git. O CI deixa de clonar as irmãs lado a lado.
 - Registrada a baseline 0-A da API do terminal hospedeiro e ampliados os testes de regressão de eventos, sessão, TrueColor e integração com o runtime.
 - Incluída a validação da documentação da baseline com Sphinx, MyST e Rustdoc.
+- Host extraído de `src/lib.rs` para o módulo público `host` (entrega 0-B), sem mudança de comportamento. Os itens existentes continuam na raiz do crate.
 
 ## 0.1.0
 

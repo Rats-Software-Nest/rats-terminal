@@ -44,3 +44,17 @@ impl rats_core::Application for Consumer {
 impl View<()> for Consumer {
     fn draw(&self, _: &mut ratatui::Frame<'_>) {}
 }
+
+#[test]
+fn root_exports_are_the_host_items() {
+    // Só compila se os caminhos da raiz e de `host` nomearem o mesmo tipo.
+    fn same(session: rats_terminal::host::Session) -> Session {
+        session
+    }
+    let _ = same;
+    let _: fn() -> bool = rats_terminal::host::truecolor;
+    let _: fn(crossterm::event::Event) -> Option<rats_input::Event> =
+        rats_terminal::host::normalize;
+    let _: fn(Duration) -> io::Result<Option<rats_input::Event>> = rats_terminal::host::poll;
+    let _: fn(Runtime<Consumer, ()>) -> io::Result<()> = rats_terminal::host::run;
+}

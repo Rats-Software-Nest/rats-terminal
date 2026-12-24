@@ -9,5 +9,6 @@ guide/host
 architecture/host
 reference/api
 development/000-0a-baseline
+development/000-0b-host
 changelog
 ```

@@ -1,4 +1,6 @@
-# API pública da baseline
+# API pública
+
+Cada item abaixo está na raiz do crate e no módulo `host`. As assinaturas são as da baseline 0-A.
 
 | Export na raiz | Contrato |
 | --- | --- |
