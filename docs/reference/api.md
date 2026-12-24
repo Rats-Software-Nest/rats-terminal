@@ -1,6 +1,6 @@
 # API pública
 
-Cada item abaixo está na raiz do crate e no módulo `host`. As assinaturas são as da baseline 0-A.
+Cada item abaixo está na raiz do crate e no módulo `host`. As assinaturas são as da baseline 0-A. Eles exigem a feature `host`, ativa por padrão. O módulo `emulator` ainda não tem API pública.
 
 | Export na raiz | Contrato |
 | --- | --- |

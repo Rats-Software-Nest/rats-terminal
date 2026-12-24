@@ -7,8 +7,10 @@ Biblioteca de integração com o terminal hospedeiro para aplicações Ratatui. 
 
 guide/host
 architecture/host
+architecture/emulator
 reference/api
 development/000-0a-baseline
 development/000-0b-host
+development/000-0c-features
 changelog
 ```
