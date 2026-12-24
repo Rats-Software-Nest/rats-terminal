@@ -1,18 +1,13 @@
 # rats-terminal
 
-Biblioteca de integração com o terminal hospedeiro para aplicações Ratatui. O host abre uma sessão interativa, traduz eventos Crossterm para os tipos do rats-input e dirige o ciclo do rats-runtime.
+Biblioteca de terminal do ecossistema rats, com dois módulos independentes. `host` abre uma sessão no terminal em que a aplicação Ratatui roda, traduz eventos Crossterm para os tipos do rats-input e dirige o ciclo do rats-runtime. `emulator` reserva o núcleo de emulação próprio, ainda não implementado.
 
 ```{toctree}
 :maxdepth: 2
 
-guide/host
-architecture/host
-architecture/emulator
-reference/api
-reference/logs
-development/000-0a-baseline
-development/000-0b-host
-development/000-0c-features
-development/000-0d-logs
+guide/index
+architecture/index
+reference/index
+development/index
 changelog
 ```
