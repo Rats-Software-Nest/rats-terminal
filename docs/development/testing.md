@@ -6,7 +6,11 @@
 | `tests/host_events.rs` | Normalização de teclado, mouse, foco, colagem e redimensionamento | Todos |
 | `tests/host_session.rs` | Recusa sem TTY e valores de `COLORTERM` | Todos |
 | `tests/support/pty.rs` | Sessão, restauração, runtime e logs em um pseudoterminal privado | Linux |
-| `tests/support/collector.rs` | Coletor `tracing` usado pelos testes de log | Linux |
+| `tests/support/collector.rs` | Coletor `tracing` usado pelos testes de log do host e do emulador | Linux |
+| `tests/emulator_pty.rs` | Pseudoterminal e programas reais: bytes, tamanho, sinais, encerramento e erros | Linux |
+| `tests/emulator_resources.rs` | Descritores liberados e logs sem conteúdo no emulador | Linux |
+
+Os testes do emulador usam `/bin/sh` e comandos do coreutils e do procps.
 
 Cada cenário de terminal roda em um subprocesso com PTY próprio, porque a sessão altera o estado global do terminal. O teste `subprocess` aparece como ignorado: ele é a entrada desses subprocessos e não deve ser chamado diretamente.
 

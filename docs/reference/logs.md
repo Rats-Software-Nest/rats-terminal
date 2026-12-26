@@ -1,6 +1,6 @@
 # Logs e diagnósticos
 
-O host emite eventos estruturados com [`tracing`](https://docs.rs/tracing). A biblioteca não instala coletor, não abre arquivos e não escolhe destino, nível ou retenção. Isso cabe à aplicação. Sem coletor, os eventos são descartados e o host funciona igual.
+O host e o emulador emitem eventos estruturados com [`tracing`](https://docs.rs/tracing). A biblioteca não instala coletor, não abre arquivos e não escolhe destino, nível ou retenção. Isso cabe à aplicação. Sem coletor, os eventos são descartados e a biblioteca funciona igual.
 
 Não direcione os logs para o stdout nem para o stderr do mesmo terminal enquanto a sessão estiver aberta, porque eles aparecem por cima da interface.
 
@@ -16,6 +16,14 @@ Não direcione os logs para o stdout nem para o stderr do mesmo terminal enquant
 | `host.restoration.failed` | ERROR | `rats_terminal::host::restoration` | A última tentativa falhou e o terminal pode ter ficado alterado |
 | `host.runtime.stopped` | DEBUG | `rats_terminal::host` | `run` terminou normalmente |
 | `host.runtime.failed` | ERROR | `rats_terminal::host` | `run` parou por erro de terminal. `stage` é `draw` ou `poll` |
+| `emulator.pty.opened` | DEBUG | `rats_terminal::emulator::pty` | Pseudoterminal aberto |
+| `emulator.pty.open_failed` | ERROR | `rats_terminal::emulator::pty` | Falha ao abrir ou configurar |
+| `emulator.pty.closed` | DEBUG | `rats_terminal::emulator::pty` | Descritores liberados, com os totais do canal |
+| `emulator.process.started` | INFO | `rats_terminal::emulator::process` | Programa iniciado |
+| `emulator.process.start_failed` | ERROR | `rats_terminal::emulator::process` | O programa não iniciou |
+| `emulator.process.killing` | WARN | `rats_terminal::emulator::process` | O programa não atendeu ao `SIGHUP` no prazo |
+| `emulator.process.exited` | INFO | `rats_terminal::emulator::process` | Programa recolhido |
+| `emulator.process.cleanup_failed` | ERROR | `rats_terminal::emulator::process` | O descarte não conseguiu encerrar ou recolher o programa |
 
 `run` abre o span `host.run`, de nível INFO, com o `session_id`. Os eventos que a aplicação emitir na mesma thread durante o ciclo ficam dentro dele.
 
@@ -24,7 +32,7 @@ Não direcione os logs para o stdout nem para o stderr do mesmo terminal enquant
 | Campo | Conteúdo |
 | --- | --- |
 | `event` | Identificador estável da tabela acima |
-| `component` | `session`, `restoration` ou `runtime` |
+| `component` | `session`, `restoration`, `runtime`, `pty` ou `process` |
 | `session_id` | Número da tentativa de abertura, único no processo |
 | `duration_ms` | Duração em milissegundos |
 | `stage`, `reason` | Etapa da falha ou motivo do encerramento |
@@ -32,11 +40,15 @@ Não direcione os logs para o stdout nem para o stderr do mesmo terminal enquant
 | `error_code` | Código do sistema operacional, quando existe |
 | `recoverable` | `true` quando a operação pode ser tentada de novo |
 | `inputs`, `resizes` | Totais de eventos recebidos por `run`. `inputs` inclui os redimensionamentos, e uma tecla que também confirma texto conta uma vez |
+| `pty_id` | Número do pseudoterminal, único no processo |
+| `process_id` | PID do programa |
+| `exit_code`, `signal` | Resultado do programa |
+| `bytes_read`, `bytes_written`, `resizes` | Totais do pseudoterminal. No emulador, `resizes` conta os pedidos |
 
 O texto de `message` é para leitura humana e pode mudar. Filtre por `event`.
 
 ## Privacidade e volume
 
-Nenhum nível registra teclas, texto digitado, colado ou copiado, posição do mouse, conteúdo da tela, valor de `COLORTERM` ou a mensagem dos erros. O erro completo continua sendo devolvido a quem chamou a função.
+Nenhum nível registra teclas, texto digitado, colado ou copiado, posição do mouse, conteúdo da tela, bytes do pseudoterminal, programa, argumentos, ambiente, valor de `COLORTERM` ou a mensagem dos erros. O erro completo continua sendo devolvido a quem chamou a função.
 
-A quantidade de eventos por sessão é fixa. `run` soma as entradas e registra só o total no fim. `poll`, `normalize` e `truecolor` não registram nada, e quem os usa diretamente recebe o erro pela API.
+A quantidade de eventos por sessão é fixa. No emulador, leituras, escritas e redimensionamentos só aparecem nos totais. `run` soma as entradas e registra só o total no fim. `poll`, `normalize` e `truecolor` não registram nada, e quem os usa diretamente recebe o erro pela API.
