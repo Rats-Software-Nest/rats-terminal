@@ -24,6 +24,7 @@ Não direcione os logs para o stdout nem para o stderr do mesmo terminal enquant
 | `emulator.process.killing` | WARN | `rats_terminal::emulator::process` | O programa não atendeu ao `SIGHUP` no prazo |
 | `emulator.process.exited` | INFO | `rats_terminal::emulator::process` | Programa recolhido |
 | `emulator.process.cleanup_failed` | ERROR | `rats_terminal::emulator::process` | O descarte não conseguiu encerrar ou recolher o programa |
+| `emulator.vt.limit_exceeded` | WARN | `rats_terminal::emulator::vt` | Primeira sequência acima de um limite em cada parser. `limit` é `osc` ou `header` |
 
 `run` abre o span `host.run`, de nível INFO, com o `session_id`. Os eventos que a aplicação emitir na mesma thread durante o ciclo ficam dentro dele.
 
@@ -32,7 +33,7 @@ Não direcione os logs para o stdout nem para o stderr do mesmo terminal enquant
 | Campo | Conteúdo |
 | --- | --- |
 | `event` | Identificador estável da tabela acima |
-| `component` | `session`, `restoration`, `runtime`, `pty` ou `process` |
+| `component` | `session`, `restoration`, `runtime`, `pty`, `process` ou `vt` |
 | `session_id` | Número da tentativa de abertura, único no processo |
 | `duration_ms` | Duração em milissegundos |
 | `stage`, `reason` | Etapa da falha ou motivo do encerramento |
@@ -51,4 +52,4 @@ O texto de `message` é para leitura humana e pode mudar. Filtre por `event`.
 
 Nenhum nível registra teclas, texto digitado, colado ou copiado, posição do mouse, conteúdo da tela, bytes do pseudoterminal, programa, argumentos, ambiente, valor de `COLORTERM` ou a mensagem dos erros. O erro completo continua sendo devolvido a quem chamou a função.
 
-A quantidade de eventos por sessão é fixa. No emulador, leituras, escritas e redimensionamentos só aparecem nos totais. `run` soma as entradas e registra só o total no fim. `poll`, `normalize` e `truecolor` não registram nada, e quem os usa diretamente recebe o erro pela API.
+A quantidade de eventos por sessão é fixa. No emulador, leituras, escritas e redimensionamentos só aparecem nos totais. O parser avisa uma vez sobre limites, porque quem controla a frequência é o programa, e a contagem completa fica em `Parser::discarded`. `run` soma as entradas e registra só o total no fim. `poll`, `normalize` e `truecolor` não registram nada, e quem os usa diretamente recebe o erro pela API.

@@ -1,0 +1,22 @@
+[package]
+name = "rats-terminal-fuzz"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+libfuzzer-sys = "0.4"
+rats-terminal = { path = "..", default-features = false, features = ["emulator"] }
+
+[[bin]]
+name = "parser"
+path = "fuzz_targets/parser.rs"
+test = false
+doc = false
+bench = false
+
+# Fora do workspace principal: exige nightly.
+[workspace]

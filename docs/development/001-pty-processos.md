@@ -26,6 +26,6 @@ A cobertura de linhas é de 84% a 89% nos arquivos de PTY e processos. A meta pr
 
 ## Limitações
 
-- Não há benchmark de vazão. A linha de base entra com o parser, que define o custo relevante.
+- Não há benchmark de vazão. O [marco 2](002-parser-vt.md) mede só o parser.
 - Falhas de `openpt` e de `pidfd_open` não têm teste.
 - É preciso Linux 5.3 ou mais novo, por causa do pidfd.

@@ -13,7 +13,12 @@ use std::{
     time::Duration,
 };
 
-use rats_terminal::emulator::{TerminalSize, process::Process, pty::Pty};
+use rats_terminal::emulator::{
+    TerminalSize,
+    process::Process,
+    pty::Pty,
+    vt::{OSC_LIMIT, Parser},
+};
 
 fn descriptors() -> usize {
     fs::read_dir("/proc/self/fd").unwrap().count()
@@ -47,6 +52,14 @@ fn failed_start() {
     Process::spawn(Command::new("/segredo-caminho"), peer).unwrap_err();
 }
 
+/// Duas sequências acima do limite, que devem gerar um só evento.
+fn oversized_sequences() {
+    let bytes = format!("\x1b]52;c;{}\x07", "segredo".repeat(OSC_LIMIT / 7));
+    let mut parser = Parser::new();
+    parser.advance(bytes.repeat(2).as_bytes(), |_| panic!("evento inesperado"));
+    assert_eq!(parser.discarded().oversized, 2);
+}
+
 #[test]
 fn releases_descriptors_and_logs_the_lifecycle_without_content() {
     let path =
@@ -55,6 +68,7 @@ fn releases_descriptors_and_logs_the_lifecycle_without_content() {
     let before = descriptors();
     cycle();
     failed_start();
+    oversized_sequences();
     let log = fs::read_to_string(&path).unwrap();
     for _ in 0..50 {
         cycle();
@@ -85,6 +99,7 @@ fn releases_descriptors_and_logs_the_lifecycle_without_content() {
             "emulator.pty.opened",
             "emulator.process.start_failed",
             "emulator.pty.closed",
+            "emulator.vt.limit_exceeded",
         ],
         "{log}"
     );
@@ -94,6 +109,7 @@ fn releases_descriptors_and_logs_the_lifecycle_without_content() {
         "|resizes=1",
         "|error_kind=NotFound",
         "|pty_id=2",
+        "|limit=osc",
     ] {
         assert!(log.contains(field), "{field} ausente em {log}");
     }

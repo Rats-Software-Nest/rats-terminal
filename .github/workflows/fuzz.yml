@@ -1,0 +1,45 @@
+name: Fuzzing
+on:
+  pull_request:
+    branches: [develop, main]
+    paths:
+      - 'src/emulator/vt/**'
+      - 'fuzz/**'
+      - 'tests/fixtures/vt/**'
+      - '.github/workflows/fuzz.yml'
+  schedule:
+    - cron: '0 10 * * 1'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  parser:
+    name: Fuzzing do parser
+    runs-on: ubuntu-latest
+    env:
+      FUZZ_VERSION: '0.13.2'
+      # Curto em PRs e longo na execução semanal.
+      SECONDS_LIMIT: ${{ github.event_name == 'pull_request' && 60 || 1200 }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      # O cargo-fuzz exige nightly (CI07).
+      - run: rustup toolchain install nightly --profile minimal
+      - uses: actions/cache@v4
+        id: cache
+        with:
+          path: ~/.cargo/bin/cargo-fuzz
+          key: cargo-fuzz-${{ runner.os }}-${{ env.FUZZ_VERSION }}
+      - if: steps.cache.outputs.cache-hit != 'true'
+        run: cargo install --locked cargo-fuzz --version "$FUZZ_VERSION"
+      - run: mkdir -p fuzz/corpus/parser
+      - run: >
+          cargo +nightly fuzz run parser fuzz/corpus/parser tests/fixtures/vt --
+          -max_total_time="$SECONDS_LIMIT" -max_len=4096
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: fuzz-artifacts
+          path: fuzz/artifacts/
+          if-no-files-found: ignore

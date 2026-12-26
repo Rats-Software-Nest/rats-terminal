@@ -8,6 +8,7 @@
 | `tests/support/pty.rs` | Sessão, restauração, runtime e logs em um pseudoterminal privado | Linux |
 | `tests/support/collector.rs` | Coletor `tracing` usado pelos testes de log do host e do emulador | Linux |
 | `tests/emulator_pty.rs` | Pseudoterminal e programas reais: bytes, tamanho, sinais, encerramento e erros | Linux |
+| `tests/emulator_vt.rs` | Parser: gramática, limites, divisão da entrada e comparação com o crate `vte` | Todos |
 | `tests/emulator_resources.rs` | Descritores liberados e logs sem conteúdo no emulador | Linux |
 
 Os testes do emulador usam `/bin/sh` e comandos do coreutils e do procps.
@@ -18,6 +19,27 @@ Para rodar um cenário só:
 
 ```sh
 cargo test --test host_session unwinding_restores_a_session
+```
+
+## Parser
+
+As fixtures de `tests/fixtures/vt/` são saídas reais do vim, do less e do tmux, mais um arquivo escrito à mão com casos de protocolo. Os eventos esperados ficam em `tests/snapshots/`. Depois de uma mudança intencional, gere de novo e revise o diff:
+
+```sh
+INSTA_UPDATE=always cargo test --features emulator --test emulator_vt
+```
+
+O `vte` serve só de comparação (D03.1). O fuzzing exige o Rust nightly e o [cargo-fuzz](https://github.com/rust-fuzz/cargo-fuzz):
+
+```sh
+mkdir -p fuzz/corpus/parser
+cargo +nightly fuzz run parser fuzz/corpus/parser tests/fixtures/vt
+```
+
+Para medir a vazão:
+
+```sh
+cargo bench --features emulator --bench parser
 ```
 
 ## Cobertura

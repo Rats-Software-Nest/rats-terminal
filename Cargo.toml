@@ -25,6 +25,11 @@ tracing = { version = "0.1", default-features = false, features = ["std"], optio
 rustix = { version = "1.1", features = ["event", "process", "pty", "stdio", "termios"], optional = true }
 
 [dev-dependencies]
+criterion = { version = "0.8", default-features = false }
+insta = "1.49"
+proptest = { version = "1.12", default-features = false, features = ["std"] }
+# Oráculo dos testes diferenciais (D03.1). Não pode entrar no núcleo.
+vte = { version = "0.15", default-features = false, features = ["std"] }
 rats-core = { git = "https://github.com/Rats-Software-Nest/rats-core", rev = "94bf7655a67a9447ab08fd4b23e8ec194d745900", version = "0.1.0" }
 
 [target.'cfg(target_os = "linux")'.dev-dependencies]
@@ -48,4 +53,13 @@ required-features = ["emulator"]
 
 [[test]]
 name = "emulator_resources"
+required-features = ["emulator"]
+
+[[test]]
+name = "emulator_vt"
+required-features = ["emulator"]
+
+[[bench]]
+name = "parser"
+harness = false
 required-features = ["emulator"]
