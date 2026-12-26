@@ -12,7 +12,7 @@ use std::{
 use ratatui::Frame;
 use rats_core::{AppInfo, Application, Update};
 use rats_input::{Chord, Event as Input, Key, KeyState, Modifiers};
-use rats_runtime::{Event, Runtime, View};
+use rats_runtime::{Clipboard, Event, Runtime, View};
 use rats_terminal::{Session, poll, run};
 use rustix::{
     event::{PollFd, PollFlags, Timespec},
@@ -388,6 +388,36 @@ fn runtime_logs_totals_and_never_the_typed_content() {
     assert!(!log.contains(pasted) && !log.contains("Char("), "{log}");
 }
 
+#[test]
+fn runtime_delivers_committed_text_and_services_the_clipboard() {
+    let log = logged("clipboard", |pty| {
+        pty.expect("draw");
+        for (typed, events) in [
+            ("a", "<key:a><text:a>"),
+            ("A", "<key:a><text:A>"),
+            ("Ç", "<key:Ç><text:Ç>"),
+            // Alt+x e Control+x não confirmam texto.
+            ("\x1bx", "<key:x>"),
+            ("\x18", "<key:x>"),
+        ] {
+            pty.output.clear();
+            pty.master.write_all(typed.as_bytes()).unwrap();
+            pty.expect(events);
+        }
+        pty.master.write_all(b"w").unwrap();
+        // "cópia privada" em base64, para a seleção do clipboard.
+        pty.expect("\x1b]52;c;Y8OzcGlhIHByaXZhZGE=\x1b\\");
+        pty.master.write_all(b"r").unwrap();
+        pty.expect("<clipboard-error>");
+        assert!(!String::from_utf8_lossy(&pty.output).contains("x><text"));
+        pty.master.write_all(b"q").unwrap();
+    });
+    let log = log.join("\n");
+    // Tecla e texto do mesmo gesto contam como uma entrada.
+    assert!(log.contains("|inputs=8|"), "{log}");
+    assert!(!log.contains("privada") && !log.contains("Y8Oz"), "{log}");
+}
+
 pub(super) fn run_scenario(scenario: &str) {
     // Crossterm can open /dev/tty. Make it resolve to the fixture's private PTY.
     setsid().unwrap();
@@ -474,6 +504,11 @@ pub(super) fn run_scenario(scenario: &str) {
             let (runtime, _) = Runtime::new(TestApp, Duration::from_secs(1), NonZeroUsize::MIN);
             run(runtime).unwrap();
         }
+        "clipboard" => {
+            let app = ClipboardApp::default();
+            let (runtime, _) = Runtime::new(app, Duration::from_secs(1), NonZeroUsize::MIN);
+            run(runtime).unwrap();
+        }
         _ => panic!("cenário desconhecido {scenario}"),
     }
     assert!(!crossterm::terminal::is_raw_mode_enabled().unwrap());
@@ -531,6 +566,51 @@ impl View<()> for TestApp {
 
     fn shutdown(&mut self) {
         eprintln!("shutdown");
+    }
+}
+
+/// Relata teclas e textos. `w` copia, `r` pede a leitura e `q` encerra.
+#[derive(Default)]
+struct ClipboardApp(Option<Clipboard>);
+
+impl Application for ClipboardApp {
+    type Event = Event<()>;
+
+    fn info(&self) -> AppInfo {
+        TestApp.info()
+    }
+
+    fn update(&mut self, event: Self::Event) -> Update {
+        match event {
+            Event::Input(Input::Key(
+                Chord {
+                    key: Key::Char(ch), ..
+                },
+                KeyState::Press,
+            )) => eprint!("<key:{ch}>"),
+            Event::Input(Input::Text(text)) => {
+                eprint!("<text:{text}>");
+                match text.as_str() {
+                    "w" => self.0 = Some(Clipboard::Write("cópia privada".into())),
+                    "r" => self.0 = Some(Clipboard::Read),
+                    "q" => return Update::Exit,
+                    _ => {}
+                }
+            }
+            Event::Input(Input::ClipboardError(_)) => eprint!("<clipboard-error>"),
+            _ => {}
+        }
+        Update::Idle
+    }
+}
+
+impl View<()> for ClipboardApp {
+    fn draw(&self, _: &mut Frame<'_>) {
+        eprintln!("draw");
+    }
+
+    fn take_clipboard_request(&mut self) -> Option<Clipboard> {
+        self.0.take()
     }
 }
 

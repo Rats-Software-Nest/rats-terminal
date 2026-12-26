@@ -1,8 +1,9 @@
 //! Ciclo do rats-runtime sobre uma sessão do terminal hospedeiro.
 
 use super::{
+    clipboard::Osc52,
     diagnostics::{HOST, error_kind},
-    events::poll,
+    events::{Input, poll_input},
     session::Session,
 };
 use rats_input::Event;
@@ -17,6 +18,11 @@ struct Activity {
 }
 
 /// Executa a mesma aplicação Ratatui em um terminal interativo.
+///
+/// Um caractere digitado gera [`Event::Key`] e depois [`Event::Text`], com a
+/// caixa original. Atalhos com Control, Alt ou Super geram só a tecla. Pedidos
+/// de cópia vão ao terminal por OSC 52, e pedidos de leitura voltam como
+/// [`Event::ClipboardError`].
 pub fn run<A: View<M>, M>(mut runtime: Runtime<A, M>) -> io::Result<()> {
     let mut session = Session::open()?;
     let session_id = session.id();
@@ -67,19 +73,26 @@ fn drive<A: View<M>, M>(
 ) -> Result<(), (&'static str, io::Error)> {
     while !runtime.exiting() {
         runtime.advance(Instant::now());
+        // Antes do desenho, para uma falha já aparecer no próximo quadro.
+        runtime.service_clipboard(&mut Osc52(session.terminal().backend_mut()));
         runtime
             .draw(session.terminal())
             .map_err(|err| ("draw", err))?;
         if runtime.exiting() {
             break;
         }
-        if let Some(event) = poll(runtime.wait_time()).map_err(|err| ("poll", err))? {
+        if let Some(Input { event, text }) =
+            poll_input(runtime.wait_time()).map_err(|err| ("poll", err))?
+        {
             activity.inputs += 1;
             if matches!(event, Event::Resize { .. }) {
                 activity.resizes += 1;
                 runtime.invalidate();
             }
             runtime.dispatch(rats_runtime::Event::Input(event));
+            if let Some(text) = text {
+                runtime.dispatch(rats_runtime::Event::Input(text));
+            }
         }
     }
     Ok(())

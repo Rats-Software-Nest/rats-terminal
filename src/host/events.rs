@@ -103,16 +103,91 @@ pub fn normalize(event: ct::Event) -> Option<Event> {
 }
 
 pub fn poll(timeout: Duration) -> io::Result<Option<Event>> {
-    if ct::poll(timeout)? {
-        Ok(normalize(ct::read()?))
-    } else {
-        Ok(None)
+    Ok(poll_input(timeout)?.map(|input| input.event))
+}
+
+/// Um gesto do terminal: o evento normalizado e o texto que ele confirma.
+pub(super) struct Input {
+    pub(super) event: Event,
+    pub(super) text: Option<Event>,
+}
+
+pub(super) fn poll_input(timeout: Duration) -> io::Result<Option<Input>> {
+    if !ct::poll(timeout)? {
+        return Ok(None);
     }
+    let raw = ct::read()?;
+    let text = committed_text(&raw, cfg!(windows)).map(|ch| Event::Text(ch.into()));
+    Ok(normalize(raw).map(|event| Input { event, text }))
+}
+
+/// Caractere digitado, com a caixa original. Atalhos não confirmam texto.
+///
+/// No Windows, AltGr chega como Control+Alt (`altgr`). A combinação confirma
+/// texto quando o caractere não é letra ASCII nem dígito, porque nesses casos
+/// o Crossterm devolve o caractere base de um atalho.
+fn committed_text(event: &ct::Event, altgr: bool) -> Option<char> {
+    let ct::Event::Key(event) = event else {
+        return None;
+    };
+    let ct::KeyCode::Char(ch) = event.code else {
+        return None;
+    };
+    let mods = modifiers(event.modifiers);
+    let shortcut = match (mods.control, mods.alt) {
+        (false, false) => false,
+        (true, true) => !altgr || ch.is_ascii_alphanumeric(),
+        _ => true,
+    };
+    (event.kind != ct::KeyEventKind::Release && !shortcut && !mods.super_key && !ch.is_control())
+        .then_some(ch)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn typed(
+        ch: char,
+        mods: ct::KeyModifiers,
+        kind: ct::KeyEventKind,
+        altgr: bool,
+    ) -> Option<char> {
+        let event = ct::KeyEvent::new_with_kind(ct::KeyCode::Char(ch), mods, kind);
+        committed_text(&ct::Event::Key(event), altgr)
+    }
+
+    #[test]
+    fn commits_typed_characters_and_filters_shortcuts() {
+        use ct::{KeyEventKind as Kind, KeyModifiers as Mods};
+        for ch in ['a', 'A', 'Ç', 'ã', '界', '🦀', ' ', '/'] {
+            for kind in [Kind::Press, Kind::Repeat] {
+                assert_eq!(typed(ch, Mods::NONE, kind, false), Some(ch));
+                assert_eq!(typed(ch, Mods::SHIFT, kind, false), Some(ch));
+            }
+            assert_eq!(typed(ch, Mods::NONE, Kind::Release, false), None);
+            for mods in [Mods::CONTROL, Mods::ALT, Mods::SUPER] {
+                assert_eq!(typed(ch, mods, Kind::Press, true), None);
+            }
+        }
+        assert_eq!(typed('\u{7f}', Mods::NONE, Kind::Press, false), None);
+        let enter = ct::KeyEvent::new(ct::KeyCode::Enter, Mods::NONE);
+        assert_eq!(committed_text(&ct::Event::Key(enter), false), None);
+        assert_eq!(committed_text(&ct::Event::Paste("a".into()), false), None);
+    }
+
+    #[test]
+    fn altgr_commits_symbols_but_not_control_alt_shortcuts() {
+        use ct::{KeyEventKind as Kind, KeyModifiers as Mods};
+        let altgr = Mods::CONTROL | Mods::ALT;
+        for ch in ['/', '@', '€', 'ą'] {
+            assert_eq!(typed(ch, altgr, Kind::Press, true), Some(ch));
+            assert_eq!(typed(ch, altgr, Kind::Press, false), None);
+        }
+        for ch in ['a', 'Q', '7'] {
+            assert_eq!(typed(ch, altgr, Kind::Press, true), None);
+        }
+    }
 
     #[test]
     fn normalizes_backtab() {
