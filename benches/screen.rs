@@ -36,8 +36,12 @@ fn throughput(criterion: &mut Criterion) {
         group.bench_function(*name, |bencher| {
             let mut parser = Parser::new();
             let mut screen = Screen::new(TerminalSize::new(200, 50).unwrap()).unwrap();
+            let mut replies = Vec::new();
             bencher.iter(|| {
-                parser.advance(black_box(bytes), |event| interpret(&mut screen, event));
+                parser.advance(black_box(bytes), |event| {
+                    interpret(&mut screen, event, &mut replies);
+                });
+                replies.clear();
                 black_box(&screen);
             });
         });

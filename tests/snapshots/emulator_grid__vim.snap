@@ -2,7 +2,7 @@
 source: tests/emulator_grid.rs
 expression: describe(&screen)
 ---
-Cursor { row: 11, column: 0, visible: false }
+Cursor { row: 11, column: 0, visible: false, shape: Default, blinking: Some(false) }
  0|// Ação 🐀
      0..10 texto=Indexed(4)
  1|fn main() {

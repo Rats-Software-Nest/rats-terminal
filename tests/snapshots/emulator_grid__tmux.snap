@@ -2,7 +2,7 @@
 source: tests/emulator_grid.rs
 expression: describe(&screen)
 ---
-Cursor { row: 0, column: 0, visible: true }
+Cursor { row: 0, column: 0, visible: true, shape: Default, blinking: Some(false) }
  0|cor
      0..3 texto=Indexed(160) bold
  1|

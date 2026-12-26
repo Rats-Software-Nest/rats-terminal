@@ -1,16 +1,28 @@
 //! Significado das sequências: traduz cada evento em operações da tela.
 
 use super::{Event, Params, Sequence};
-use crate::emulator::grid::{Color, Direction, Extent, Screen, Style, Underline};
+use crate::emulator::grid::{
+    Charset, Color, CursorShape, Direction, Extent, MouseTracking, Screen, Style, Underline,
+};
 
-/// Aplica um evento à tela. O que ela ainda não representa é ignorado, como
-/// títulos, tela alternativa e pedidos de resposta.
-pub fn interpret(screen: &mut Screen, event: Event<'_>) {
+/// Aplica um evento à tela e acrescenta a `replies` o que o programa perguntou.
+/// As respostas devem ser escritas no pseudoterminal, na ordem, junto com a
+/// entrada do usuário.
+///
+/// O que a tela ainda não representa é ignorado, como títulos, links e perguntas
+/// sobre as cores do tema.
+pub fn interpret(screen: &mut Screen, event: Event<'_>, replies: &mut Vec<u8>) {
     match event {
         Event::Text(text) => screen.print(text),
         Event::Control(byte) => control(screen, byte),
-        Event::Escape(sequence) => escape(screen, sequence),
-        Event::Csi(sequence) => csi(screen, sequence),
+        Event::Escape(sequence) => escape(screen, sequence, replies),
+        Event::Csi(sequence) => match (sequence.private, sequence.intermediates) {
+            (None, []) => csi(screen, sequence, replies),
+            (Some(b'?'), []) => private_csi(screen, sequence, replies),
+            (private, intermediates) => {
+                extended_csi(screen, private, intermediates, sequence, replies);
+            }
+        },
         Event::Osc(_) | Event::DcsStart(_) | Event::DcsData(_) | Event::DcsEnd { .. } => {}
     }
 }
@@ -20,14 +32,19 @@ fn control(screen: &mut Screen, byte: u8) {
         0x08 => screen.move_left(1),
         b'\t' => screen.tab(1),
         b'\n' | 0x0b | 0x0c => {
+            if screen.modes().newline {
+                screen.set_column(0);
+            }
             screen.index();
         }
         b'\r' => screen.set_column(0),
+        0x0e => screen.shift_charset(1),
+        0x0f => screen.shift_charset(0),
         _ => {}
     }
 }
 
-fn escape(screen: &mut Screen, sequence: Sequence<'_>) {
+fn escape(screen: &mut Screen, sequence: Sequence<'_>, replies: &mut Vec<u8>) {
     match (sequence.intermediates, sequence.final_byte) {
         ([], b'7') => screen.save_cursor(),
         ([], b'8') => screen.restore_cursor(),
@@ -40,41 +57,196 @@ fn escape(screen: &mut Screen, sequence: Sequence<'_>) {
         }
         ([], b'H') => screen.set_tab(),
         ([], b'M') => screen.reverse_index(),
+        ([], b'Z') => replies.extend(PRIMARY_ATTRIBUTES),
         ([], b'c') => screen.reset(),
         ([b'#'], b'8') => screen.fill_alignment(),
+        ([slot @ (b'(' | b')')], name) => {
+            let charset = match name {
+                b'0' => Charset::Drawing,
+                b'A' => Charset::British,
+                b'B' => Charset::Ascii,
+                _ => return,
+            };
+            screen.set_charset(usize::from(*slot == b')'), charset);
+        }
         _ => {}
     }
 }
 
-fn csi(screen: &mut Screen, sequence: Sequence<'_>) {
-    if !sequence.intermediates.is_empty() {
-        return;
+/// VT220 com cores ANSI.
+const PRIMARY_ATTRIBUTES: &[u8] = b"\x1b[?62;22c";
+
+fn numbers(sequence: Sequence<'_>) -> impl Iterator<Item = u16> {
+    sequence.params.iter().map(|group| group[0])
+}
+
+/// Sequências iniciadas por `CSI ?`.
+fn private_csi(screen: &mut Screen, sequence: Sequence<'_>, replies: &mut Vec<u8>) {
+    match sequence.final_byte {
+        final_byte @ (b'h' | b'l') => {
+            for mode in numbers(sequence) {
+                set_private_mode(screen, mode, final_byte == b'h');
+            }
+        }
+        b'n' if numbers(sequence).next() == Some(6) => {
+            let (row, column) = screen.reported_position();
+            replies.extend(format!("\x1b[?{row};{column}R").bytes());
+        }
+        _ => {}
     }
-    let mut values = sequence.params.iter().map(|group| usize::from(group[0]));
-    match (sequence.private, sequence.final_byte) {
-        (None, b'm') => return select_style(screen.style_mut(), sequence.params),
-        (None, final_byte @ (b'h' | b'l')) => {
-            for mode in values {
-                if mode == 4 {
-                    screen.set_insert(final_byte == b'h');
+}
+
+/// Sequências CSI com outros marcadores ou com bytes intermediários.
+fn extended_csi(
+    screen: &mut Screen,
+    private: Option<u8>,
+    intermediates: &[u8],
+    sequence: Sequence<'_>,
+    replies: &mut Vec<u8>,
+) {
+    let first = numbers(sequence).next().unwrap_or(0);
+    match (private, intermediates, sequence.final_byte) {
+        (None, b"!", b'p') => screen.soft_reset(),
+        (None, b" ", b'q') => {
+            let shape = match first {
+                0 => CursorShape::Default,
+                1 | 2 => CursorShape::Block,
+                3 | 4 => CursorShape::Underline,
+                5 | 6 => CursorShape::Bar,
+                _ => return,
+            };
+            screen.set_cursor_shape(shape);
+            screen.set_cursor_blinking((first != 0).then_some(first % 2 == 1));
+        }
+        (None | Some(b'?'), b"$", b'p') => {
+            let (mark, state) = if private.is_some() {
+                ("?", private_mode(screen, first))
+            } else {
+                ("", ansi_mode(screen, first))
+            };
+            let state = match state {
+                None => 0,
+                Some(true) => 1,
+                Some(false) => 2,
+            };
+            replies.extend(format!("\x1b[{mark}{first};{state}$y").bytes());
+        }
+        (Some(b'>'), [], b'c') if first == 0 => {
+            replies.extend(format!("\x1b[>0;{};0c", version_number()).bytes());
+        }
+        (Some(b'>'), [], b'q') if first == 0 => {
+            let version = env!("CARGO_PKG_VERSION");
+            replies.extend(format!("\x1bP>|rats-terminal({version})\x1b\\").bytes());
+        }
+        _ => {}
+    }
+}
+
+/// Versão do crate como um número só: 1.2.3 vira 10203.
+fn version_number() -> u32 {
+    env!("CARGO_PKG_VERSION")
+        .split(['.', '-', '+'])
+        .take(3)
+        .fold(0, |number, part| {
+            number * 100 + part.parse::<u32>().unwrap_or(0)
+        })
+}
+
+fn set_ansi_mode(screen: &mut Screen, mode: u16, on: bool) {
+    match mode {
+        4 => screen.set_insert(on),
+        20 => screen.modes_mut().newline = on,
+        _ => {}
+    }
+}
+
+/// Estado de um modo, ou `None` se ele não é conhecido.
+fn ansi_mode(screen: &Screen, mode: u16) -> Option<bool> {
+    match mode {
+        4 => Some(screen.insert()),
+        20 => Some(screen.modes().newline),
+        _ => None,
+    }
+}
+
+fn set_private_mode(screen: &mut Screen, mode: u16, on: bool) {
+    let mouse = |tracking| if on { tracking } else { MouseTracking::Off };
+    match mode {
+        1 => screen.modes_mut().application_cursor = on,
+        5 => screen.modes_mut().reverse_video = on,
+        6 => screen.set_origin(on),
+        7 => screen.set_autowrap(on),
+        12 => screen.set_cursor_blinking(Some(on)),
+        25 => screen.set_cursor_visible(on),
+        47 | 1047 => {
+            if on {
+                screen.enter_alternate();
+            } else {
+                screen.leave_alternate();
+            }
+        }
+        1000 => screen.modes_mut().mouse = mouse(MouseTracking::Buttons),
+        1002 => screen.modes_mut().mouse = mouse(MouseTracking::Drag),
+        1003 => screen.modes_mut().mouse = mouse(MouseTracking::Motion),
+        1004 => screen.modes_mut().focus = on,
+        1006 => screen.modes_mut().mouse_sgr = on,
+        1007 => screen.modes_mut().alternate_scroll = on,
+        1048 => {
+            if on {
+                screen.save_cursor();
+            } else {
+                screen.restore_cursor();
+            }
+        }
+        1049 => {
+            if !on {
+                if screen.leave_alternate() {
+                    screen.restore_cursor();
                 }
+            } else if !screen.modes().alternate_screen {
+                screen.save_cursor();
+                screen.enter_alternate();
+            }
+        }
+        2004 => screen.modes_mut().bracketed_paste = on,
+        _ => {}
+    }
+}
+
+/// Estado de um modo privado, ou `None` se ele não é conhecido.
+fn private_mode(screen: &Screen, mode: u16) -> Option<bool> {
+    let modes = screen.modes();
+    Some(match mode {
+        1 => modes.application_cursor,
+        5 => modes.reverse_video,
+        6 => screen.origin(),
+        7 => screen.autowrap(),
+        12 => screen.cursor().blinking == Some(true),
+        25 => screen.cursor().visible,
+        47 | 1047 | 1049 => modes.alternate_screen,
+        1000 => modes.mouse == MouseTracking::Buttons,
+        1002 => modes.mouse == MouseTracking::Drag,
+        1003 => modes.mouse == MouseTracking::Motion,
+        1004 => modes.focus,
+        1006 => modes.mouse_sgr,
+        1007 => modes.alternate_scroll,
+        2004 => modes.bracketed_paste,
+        _ => return None,
+    })
+}
+
+/// Sequências CSI sem marcador nem bytes intermediários.
+fn csi(screen: &mut Screen, sequence: Sequence<'_>, replies: &mut Vec<u8>) {
+    let mut values = numbers(sequence).map(usize::from);
+    match sequence.final_byte {
+        b'm' => return select_style(screen.style_mut(), sequence.params),
+        final_byte @ (b'h' | b'l') => {
+            for mode in numbers(sequence) {
+                set_ansi_mode(screen, mode, final_byte == b'h');
             }
             return;
         }
-        (Some(b'?'), final_byte @ (b'h' | b'l')) => {
-            let enable = final_byte == b'h';
-            for mode in values {
-                match mode {
-                    6 => screen.set_origin(enable),
-                    7 => screen.set_autowrap(enable),
-                    25 => screen.set_cursor_visible(enable),
-                    _ => {}
-                }
-            }
-            return;
-        }
-        (Some(_), _) => return,
-        (None, _) => {}
+        _ => {}
     }
 
     let first = values.next().unwrap_or(0);
@@ -120,10 +292,19 @@ fn csi(screen: &mut Screen, sequence: Sequence<'_>) {
         b'X' => screen.erase_characters(count),
         b'Z' => screen.back_tab(count),
         b'b' => screen.repeat(count),
+        b'c' if first == 0 => replies.extend(PRIMARY_ATTRIBUTES),
         b'd' => screen.set_row(position),
         b'g' => match first {
             0 => screen.clear_tab(),
             3 => screen.clear_all_tabs(),
+            _ => {}
+        },
+        b'n' => match first {
+            5 => replies.extend(b"\x1b[0n"),
+            6 => {
+                let (row, column) = screen.reported_position();
+                replies.extend(format!("\x1b[{row};{column}R").bytes());
+            }
             _ => {}
         },
         b'r' => {
@@ -132,6 +313,11 @@ fn csi(screen: &mut Screen, sequence: Sequence<'_>) {
             screen.set_region(position, bottom);
         }
         b's' => screen.save_cursor(),
+        // Das operações de janela, só a pergunta pelo tamanho em células.
+        b't' if first == 18 => {
+            let (rows, columns) = (screen.rows().len(), screen.columns());
+            replies.extend(format!("\x1b[8;{rows};{columns}t").bytes());
+        }
         b'u' => screen.restore_cursor(),
         _ => {}
     }

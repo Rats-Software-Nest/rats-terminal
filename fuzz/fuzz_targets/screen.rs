@@ -35,10 +35,10 @@ fuzz_target!(|data: &[u8]| {
         return;
     };
     let mut screen = Screen::new(size(*columns, *rows)).unwrap();
-    Parser::new().advance(bytes, |event| interpret(&mut screen, event));
+    Parser::new().advance(bytes, |event| interpret(&mut screen, event, &mut Vec::new()));
     check(&screen);
     screen.resize(size(*new_columns, *new_rows)).unwrap();
     check(&screen);
-    Parser::new().advance(bytes, |event| interpret(&mut screen, event));
+    Parser::new().advance(bytes, |event| interpret(&mut screen, event, &mut Vec::new()));
     check(&screen);
 });

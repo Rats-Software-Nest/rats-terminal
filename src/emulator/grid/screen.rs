@@ -4,7 +4,7 @@ use std::ops::RangeInclusive;
 
 use unicode_width::UnicodeWidthChar;
 
-use super::{Cursor, Row, Style, cursor::Pen};
+use super::{Charset, Cursor, CursorShape, Modes, Row, Style, cursor::Pen};
 use crate::emulator::{TerminalError, TerminalSize};
 
 const TAB_WIDTH: usize = 8;
@@ -37,8 +37,19 @@ pub struct Screen {
     autowrap: bool,
     insert: bool,
     cursor_visible: bool,
+    cursor_shape: CursorShape,
+    cursor_blinking: Option<bool>,
+    modes: Modes,
+    /// Tela principal, guardada enquanto a alternativa está em uso.
+    main: Option<Hidden>,
     /// Último caractere escrito, para `REP`.
     last: Option<char>,
+}
+
+#[derive(Clone, Debug)]
+struct Hidden {
+    rows: Vec<Row>,
+    saved: Pen,
 }
 
 impl Screen {
@@ -62,6 +73,10 @@ impl Screen {
             autowrap: true,
             insert: false,
             cursor_visible: true,
+            cursor_shape: CursorShape::Default,
+            cursor_blinking: None,
+            modes: Modes::default(),
+            main: None,
             last: None,
         }
     }
@@ -80,7 +95,13 @@ impl Screen {
             row: self.pen.row,
             column: self.pen.column,
             visible: self.cursor_visible,
+            shape: self.cursor_shape,
+            blinking: self.cursor_blinking,
         }
+    }
+
+    pub const fn modes(&self) -> &Modes {
+        &self.modes
     }
 
     /// Muda o tamanho e desfaz a região de rolagem. O texto não é redistribuído:
@@ -90,26 +111,19 @@ impl Screen {
     /// Se o tamanho passar de [`Self::CELL_LIMIT`], falha e a tela não muda.
     pub fn resize(&mut self, size: TerminalSize) -> Result<(), TerminalError> {
         let (columns, rows) = dimensions(size)?;
-        let hidden = (self.pen.row + 1).saturating_sub(rows);
-        self.rows.drain(..hidden);
-        self.rows.truncate(rows);
+        let pens = [&mut self.pen, &mut self.saved];
+        resize_rows(&mut self.rows, pens, columns, rows);
+        if let Some(Hidden { rows: main, saved }) = &mut self.main {
+            // O cursor salvo é o que a tela principal terá ao voltar.
+            resize_rows(main, [saved], columns, rows);
+        }
         if columns != self.columns {
-            for row in &mut self.rows {
-                row.resize(columns);
-            }
             let known = self.tabs.len();
             self.tabs.truncate(columns);
             self.tabs.extend(default_tabs(known..columns));
             self.columns = columns;
         }
-        self.rows
-            .resize_with(rows, || Row::new(columns, Style::default()));
         self.region = (0, rows - 1);
-        for pen in [&mut self.pen, &mut self.saved] {
-            pen.row = pen.row.saturating_sub(hidden).min(rows - 1);
-            pen.column = pen.column.min(columns - 1);
-            pen.wrap_pending &= pen.column == columns - 1;
-        }
         Ok(())
     }
 
@@ -118,11 +132,56 @@ impl Screen {
         *self = Self::blank(self.columns, self.rows.len());
     }
 
+    /// Volta modos, região, estilo e cursor salvo ao padrão, sem apagar nada nem
+    /// mover o cursor.
+    pub(in crate::emulator) fn soft_reset(&mut self) {
+        self.pen = Pen {
+            row: self.pen.row,
+            column: self.pen.column,
+            ..Pen::default()
+        };
+        self.saved = Pen::default();
+        self.region = (0, self.rows.len() - 1);
+        self.autowrap = true;
+        self.insert = false;
+        self.cursor_visible = true;
+        self.modes.application_cursor = false;
+    }
+
+    // Tela alternativa.
+
+    /// Troca para uma tela alternativa vazia. Não faz nada se já está nela.
+    pub(in crate::emulator) fn enter_alternate(&mut self) {
+        if self.main.is_some() {
+            return;
+        }
+        let blank = Row::new(self.columns, self.pen.style.erased());
+        let blank = vec![blank; self.rows.len()];
+        self.main = Some(Hidden {
+            rows: std::mem::replace(&mut self.rows, blank),
+            saved: std::mem::take(&mut self.saved),
+        });
+        self.modes.alternate_screen = true;
+    }
+
+    /// Volta à tela principal e descarta a alternativa. Devolve falso se já
+    /// estava nela.
+    pub(in crate::emulator) fn leave_alternate(&mut self) -> bool {
+        let Some(main) = self.main.take() else {
+            return false;
+        };
+        self.rows = main.rows;
+        self.saved = main.saved;
+        self.modes.alternate_screen = false;
+        true
+    }
+
     // Escrita.
 
     pub(in crate::emulator) fn print(&mut self, text: &str) {
+        let charset = self.pen.charsets[self.pen.shift];
         for character in text.chars() {
-            self.put(character);
+            self.put(charset.map(character));
         }
     }
 
@@ -413,6 +472,46 @@ impl Screen {
         self.set_column(0);
     }
 
+    pub(in crate::emulator) const fn origin(&self) -> bool {
+        self.pen.origin
+    }
+
+    /// Linha e coluna como o programa as conta: a partir de um e, no modo de
+    /// origem, do começo da região.
+    pub(in crate::emulator) fn reported_position(&self) -> (usize, usize) {
+        let top = if self.pen.origin { self.region.0 } else { 0 };
+        (self.pen.row.saturating_sub(top) + 1, self.pen.column + 1)
+    }
+
+    pub(in crate::emulator) const fn autowrap(&self) -> bool {
+        self.autowrap
+    }
+
+    pub(in crate::emulator) const fn insert(&self) -> bool {
+        self.insert
+    }
+
+    pub(in crate::emulator) fn modes_mut(&mut self) -> &mut Modes {
+        &mut self.modes
+    }
+
+    pub(in crate::emulator) fn set_charset(&mut self, slot: usize, charset: Charset) {
+        self.pen.charsets[slot] = charset;
+    }
+
+    /// Escolhe entre G0 e G1.
+    pub(in crate::emulator) fn shift_charset(&mut self, slot: usize) {
+        self.pen.shift = slot;
+    }
+
+    pub(in crate::emulator) fn set_cursor_shape(&mut self, shape: CursorShape) {
+        self.cursor_shape = shape;
+    }
+
+    pub(in crate::emulator) fn set_cursor_blinking(&mut self, blinking: Option<bool>) {
+        self.cursor_blinking = blinking;
+    }
+
     pub(in crate::emulator) fn set_autowrap(&mut self, autowrap: bool) {
         self.autowrap = autowrap;
     }
@@ -427,6 +526,29 @@ impl Screen {
 
     pub(in crate::emulator) fn style_mut(&mut self) -> &mut Style {
         &mut self.pen.style
+    }
+}
+
+/// Muda o tamanho de uma tela. O primeiro cursor decide quais linhas saem.
+fn resize_rows<const N: usize>(
+    lines: &mut Vec<Row>,
+    pens: [&mut Pen; N],
+    columns: usize,
+    rows: usize,
+) {
+    let hidden = pens
+        .first()
+        .map_or(0, |pen| (pen.row + 1).saturating_sub(rows));
+    lines.drain(..hidden);
+    lines.truncate(rows);
+    for row in lines.iter_mut() {
+        row.resize(columns);
+    }
+    lines.resize_with(rows, || Row::new(columns, Style::default()));
+    for pen in pens {
+        pen.row = pen.row.saturating_sub(hidden).min(rows - 1);
+        pen.column = pen.column.min(columns - 1);
+        pen.wrap_pending &= pen.column == columns - 1;
     }
 }
 

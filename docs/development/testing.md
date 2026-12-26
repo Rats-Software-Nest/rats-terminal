@@ -10,6 +10,9 @@
 | `tests/emulator_pty.rs` | Pseudoterminal e programas reais: bytes, tamanho, sinais, encerramento e erros | Linux |
 | `tests/emulator_vt.rs` | Parser: gramática, limites, divisão da entrada e comparação com o crate `vte` | Todos |
 | `tests/emulator_grid.rs` | Tela: cursor, estilos, rolagem, edição, Unicode, tamanho e comparação com o `alacritty_terminal` | Todos |
+| `tests/emulator_modes.rs` | Tela alternativa, modos, conjuntos de caracteres e respostas | Todos |
+| `tests/emulator_input.rs` | Bytes de teclado, mouse, colagem e foco | Todos |
+| `tests/emulator_programs.rs` | Programas em um pseudoterminal, com tela, respostas e entrada juntas | Linux |
 | `tests/emulator_resources.rs` | Descritores liberados e logs sem conteúdo no emulador | Linux |
 
 Os testes do emulador usam `/bin/sh` e comandos do coreutils e do procps.
@@ -20,6 +23,12 @@ Para rodar um cenário só:
 
 ```sh
 cargo test --test host_session unwinding_restores_a_session
+```
+
+Os testes com vim, less, nano, htop e tmux ficam ignorados, porque dependem de programas que a CI pode não ter. Com eles instalados:
+
+```sh
+cargo test --features emulator --test emulator_programs -- --include-ignored
 ```
 
 ## Parser e tela

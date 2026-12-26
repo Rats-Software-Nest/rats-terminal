@@ -32,10 +32,12 @@ Exige a feature `emulator`. Os itens ficam em `rats_terminal::emulator` e podem 
 | `vt::Event` | Texto, controle, ESC, CSI, OSC ou DCS, com dados emprestados. |
 | `vt::Sequence`, `vt::Params` | Cabeçalho de uma sequência e seus parâmetros. |
 | `vt::Discarded` | Contagem de sequências descartadas e de UTF-8 inválido. |
-| `vt::interpret` | Aplica um evento a uma tela. |
-| `grid::Screen` | Linhas, cursor e mudança de tamanho. Só `vt::interpret` altera o conteúdo. |
+| `vt::interpret` | Aplica um evento a uma tela e acrescenta as respostas ao programa. |
+| `grid::Screen` | Linhas, cursor, modos e mudança de tamanho. Só `vt::interpret` altera o conteúdo. |
 | `grid::Row`, `grid::Cell`, `grid::CellWidth` | Linha, continuação, caractere, marcas de largura zero e largura. |
 | `grid::Style`, `grid::Color`, `grid::Underline` | Cores e atributos pedidos pelo programa. |
-| `grid::Cursor` | Linha, coluna e visibilidade. |
+| `grid::Cursor`, `grid::CursorShape` | Linha, coluna, visibilidade, forma e piscar. |
+| `grid::Modes`, `grid::MouseTracking` | Modos que o programa ligou. |
+| `input::encode` | Traduz um evento do rats-input nos bytes para o programa. |
 
 [Rustdoc da biblioteca](../rustdoc/rats_terminal/index.html){.external}

@@ -1,4 +1,4 @@
-//! Tela do terminal: células, estilos, cursor e as operações sobre eles.
+//! Tela do terminal: células, estilos, cursor, modos e as operações sobre eles.
 //!
 //! [`Screen`] guarda só o que está visível. Quem a altera é
 //! [`vt::interpret`](super::vt::interpret), a partir dos eventos do parser. A
@@ -9,8 +9,9 @@
 //!
 //! let mut screen = Screen::new(TerminalSize::new(20, 2).unwrap())?;
 //! let mut parser = vt::Parser::new();
+//! let mut replies = Vec::new();
 //! parser.advance("\x1b[1mOlá\x1b[m, 世界".as_bytes(), |event| {
-//!     vt::interpret(&mut screen, event);
+//!     vt::interpret(&mut screen, event, &mut replies);
 //! });
 //!
 //! assert_eq!(screen.rows()[0].text(), "Olá, 世界");
@@ -20,13 +21,17 @@
 //! ```
 
 mod cell;
+mod charset;
 mod cursor;
+mod modes;
 mod row;
 mod screen;
 mod style;
 
 pub use cell::{Cell, CellWidth};
-pub use cursor::Cursor;
+pub(super) use charset::Charset;
+pub use cursor::{Cursor, CursorShape};
+pub use modes::{Modes, MouseTracking};
 pub use row::Row;
 pub use screen::Screen;
 pub(super) use screen::{Direction, Extent};

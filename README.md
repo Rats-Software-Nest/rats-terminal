@@ -7,7 +7,7 @@ Biblioteca de terminal do ecossistema rats. O módulo `host` controla o terminal
 | Feature | Padrão | Conteúdo |
 | --- | --- | --- |
 | `host` | Sim | Sessão, eventos e ciclo do rats-runtime no terminal hospedeiro. Linux, Windows e macOS. |
-| `emulator` | Não | Núcleo de emulação, com API provisória: pseudoterminal, processos, parser e tela. Os programas só rodam no Linux. |
+| `emulator` | Não | Núcleo de emulação, com API provisória: pseudoterminal, processos, parser, tela e tradução da entrada. Os programas só rodam no Linux. |
 
 As duas são independentes. Com `default-features = false` e sem features, o crate não traz dependências.
 
