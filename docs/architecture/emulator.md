@@ -1,6 +1,6 @@
 # Arquitetura do emulador
 
-A feature `emulator` compila o módulo `emulator`, desligado por padrão. Hoje ele abre pseudoterminais e controla programas dentro deles, só no Linux, e separa em eventos os bytes que eles escrevem. Interpretador, grade, histórico e sessões ainda não existem no código.
+A feature `emulator` compila o módulo `emulator`, desligado por padrão. Hoje ele abre pseudoterminais e controla programas dentro deles, só no Linux, separa em eventos os bytes que eles escrevem e aplica esses eventos a uma tela. Tela alternativa, histórico e sessões ainda não existem no código.
 
 ## Fronteiras em vigor
 
@@ -51,6 +51,33 @@ Regras que a gramática deixa em aberto:
 | Valor de um parâmetro | 65535 | O valor fica no máximo |
 
 Os dados de DCS são entregues em partes, sem acumular, e quem os consome define o limite.
+
+## Tela
+
+| Arquivo | Responsabilidade |
+| --- | --- |
+| `vt/interpreter.rs` | Significado de cada sequência, inclusive cores e atributos |
+| `grid/screen.rs` | Linhas, região de rolagem, tabulações, modos e operações |
+| `grid/row.rs` | Edição de uma linha, com os pares de caracteres largos inteiros |
+| `grid/cell.rs`, `grid/style.rs`, `grid/cursor.rs` | Conteúdo, aparência e posição |
+
+A dependência tem um só sentido: o interpretador conhece a tela, e a tela não conhece sequências (SEP20). As operações são internas, então a aplicação só lê a tela.
+
+Regras seguidas onde os terminais variam. A referência é o xterm:
+
+- Escrever na última coluna deixa a quebra pendente. Ela só acontece com o próximo caractere, e movimentos, limpezas e edições a desfazem.
+- Células apagadas mantêm só a cor de fundo atual.
+- Os movimentos verticais param na margem da região quando partem de dentro dela.
+- Inserir e remover linhas leva o cursor à primeira coluna.
+- A largura vale por caractere, pelo Unicode, como os programas a calculam. Um emoji formado por vários, unidos por U+200D, ocupa a soma das partes.
+- Alterar metade de um caractere largo apaga a outra.
+- Os controles C1, que o parser entrega como `Control`, são ignorados.
+
+| Limite | Valor | Ao passar |
+| --- | --- | --- |
+| Células da tela | 1.000.000 (`Screen::CELL_LIMIT`) | `new` e `resize` falham, e a tela não muda |
+| Marcas de largura zero por célula | 16 | As seguintes são ignoradas |
+| Repetições por sequência `REP` | Uma tela | O resto é ignorado |
 
 ## Crescimento
 

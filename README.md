@@ -1,13 +1,13 @@
 # rats-terminal
 
-Biblioteca de terminal do ecossistema rats. O módulo `host` controla o terminal em que a aplicação Ratatui roda: tela alternativa, modo raw, mouse, foco, colagem, redimensionamento e restauração na saída, inclusive durante unwinding. O módulo `emulator` reserva o núcleo de emulação próprio, ainda não implementado.
+Biblioteca de terminal do ecossistema rats. O módulo `host` controla o terminal em que a aplicação Ratatui roda: tela alternativa, modo raw, mouse, foco, colagem, redimensionamento e restauração na saída, inclusive durante unwinding. O módulo `emulator` é o núcleo de emulação próprio, em desenvolvimento.
 
 ## Features
 
 | Feature | Padrão | Conteúdo |
 | --- | --- | --- |
 | `host` | Sim | Sessão, eventos e ciclo do rats-runtime no terminal hospedeiro. Linux, Windows e macOS. |
-| `emulator` | Não | Módulo reservado ao núcleo de emulação, ainda sem API. Linux inicialmente. |
+| `emulator` | Não | Núcleo de emulação, com API provisória: pseudoterminal, processos, parser e tela. Os programas só rodam no Linux. |
 
 As duas são independentes. Com `default-features = false` e sem features, o crate não traz dependências.
 

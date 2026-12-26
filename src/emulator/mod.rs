@@ -1,8 +1,8 @@
 //! Núcleo de emulação de terminal, em desenvolvimento.
 //!
-//! Hoje oferece três partes independentes: [`pty`] abre o pseudoterminal,
-//! [`process`] inicia, acompanha e encerra o programa, e [`vt`] separa em
-//! eventos os bytes que ele escreve. Grade, histórico e sessões entram em
+//! Hoje oferece quatro partes: [`pty`] abre o pseudoterminal, [`process`]
+//! inicia, acompanha e encerra o programa, [`vt`] interpreta os bytes que ele
+//! escreve, e [`grid`] guarda a tela resultante. Histórico e sessões entram em
 //! submódulos próprios, cada um no marco que o implementa. Até as sessões
 //! existirem, esta API pode mudar.
 //!
@@ -12,6 +12,7 @@
 mod config;
 mod diagnostics;
 mod error;
+pub mod grid;
 #[cfg(target_os = "linux")]
 pub mod process;
 #[cfg(target_os = "linux")]
