@@ -1,8 +1,8 @@
-//! Parser incremental de sequências de terminal.
+//! Leitura do que um programa escreve no terminal.
 //!
 //! [`Parser`] recebe os bytes que um programa escreve e produz [`Event`]s, sem
-//! saber o que eles significam. Interpretar cores, cursor e modos cabe a outra
-//! camada. O parser não depende do pseudoterminal e aceita bytes de qualquer
+//! saber o que eles significam. [`interpret`] aplica cada evento a uma
+//! [`Screen`](super::grid::Screen). O parser não depende do pseudoterminal e aceita bytes de qualquer
 //! origem, divididos em qualquer ponto.
 //!
 //! O conteúdo não é confiável: nenhuma entrada causa pânico, e a memória usada
@@ -26,8 +26,10 @@
 //! assert_eq!(text, "olá rats");
 //! ```
 
+mod interpreter;
 mod parser;
 mod sequence;
 
+pub use interpreter::interpret;
 pub use parser::{Discarded, OSC_LIMIT, Parser};
 pub use sequence::{Event, Params, Sequence};

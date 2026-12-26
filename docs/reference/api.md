@@ -22,7 +22,7 @@ Exige a feature `emulator`. Os itens ficam em `rats_terminal::emulator` e podem 
 | Item | Contrato |
 | --- | --- |
 | `TerminalSize` | Colunas e linhas maiores que zero e, quando conhecida, a dimensão em pixels. |
-| `TerminalError` | `Pty` ou `Process`, com o `io::Error` original em `source`. |
+| `TerminalError` | `Pty` ou `Process`, com o `io::Error` original em `source`, ou `ScreenTooLarge`. |
 | `pty::Pty` | Abre o pseudoterminal, redimensiona e fecha. |
 | `pty::PtyPeer` | Ponta do programa, consumida por `Process::spawn`. |
 | `pty::PtyReader` | Saída do programa, por `std::io::Read`. Existe um por pseudoterminal. |
@@ -32,5 +32,10 @@ Exige a feature `emulator`. Os itens ficam em `rats_terminal::emulator` e podem 
 | `vt::Event` | Texto, controle, ESC, CSI, OSC ou DCS, com dados emprestados. |
 | `vt::Sequence`, `vt::Params` | Cabeçalho de uma sequência e seus parâmetros. |
 | `vt::Discarded` | Contagem de sequências descartadas e de UTF-8 inválido. |
+| `vt::interpret` | Aplica um evento a uma tela. |
+| `grid::Screen` | Linhas, cursor e mudança de tamanho. Só `vt::interpret` altera o conteúdo. |
+| `grid::Row`, `grid::Cell`, `grid::CellWidth` | Linha, continuação, caractere, marcas de largura zero e largura. |
+| `grid::Style`, `grid::Color`, `grid::Underline` | Cores e atributos pedidos pelo programa. |
+| `grid::Cursor` | Linha, coluna e visibilidade. |
 
 [Rustdoc da biblioteca](../rustdoc/rats_terminal/index.html){.external}

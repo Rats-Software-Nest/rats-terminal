@@ -1,0 +1,29 @@
+---
+source: tests/emulator_grid.rs
+expression: describe(&screen)
+---
+Cursor { row: 11, column: 5, visible: true }
+ 0|     15 // linha 10
+     11..18 inverse
+ 1|     16 // linha 11
+     11..18 inverse
+ 2|     17 // linha 12
+     11..18 inverse
+ 3|     18 // linha 13
+     11..18 inverse
+ 4|     19 // linha 14
+     11..18 inverse
+ 5|     20 // linha 15
+     11..18 inverse
+ 6|     21 // linha 16
+     11..18 inverse
+ 7|     22 // linha 17
+     11..18 inverse
+ 8|     23 // linha 18
+     11..18 inverse
+ 9|     24 // linha 19
+     11..18 inverse
+10|~
+     0..1 bold
+11|(END)
+     0..5 inverse

@@ -1,0 +1,21 @@
+---
+source: tests/emulator_grid.rs
+expression: describe(&screen)
+---
+Cursor { row: 5, column: 3, visible: true }
+ 0|rats:~/ação$ ls
+     0..4 texto=Indexed(2) bold
+     5..11 texto=Indexed(4)
+ 1|laranja fundo
+     0..7 texto=Rgb(250, 80, 10)
+     8..24 fundo=Indexed(236)
+ 2|erro invertido fora
+     0..4 linha=Indexed(1) Curly
+     5..14 inverse
+     15..19 strikethrough
+ 3|世界 é 🐀 uma linha que↩
+ 4|passa da margem
+ 5|fim
+     0..3 faint italic
+ 6|
+ 7|
