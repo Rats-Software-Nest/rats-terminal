@@ -26,6 +26,12 @@ pub struct Cell {
     style: Style,
 }
 
+impl Default for Cell {
+    fn default() -> Self {
+        Self::blank(Style::default())
+    }
+}
+
 impl Cell {
     pub(super) const fn new(character: char, width: CellWidth, style: Style) -> Self {
         Self {
@@ -56,6 +62,11 @@ impl Cell {
 
     pub const fn style(&self) -> &Style {
         &self.style
+    }
+
+    /// Sem texto. Pode ter estilo.
+    pub(super) fn is_blank(&self) -> bool {
+        self.character == ' ' && self.combining.is_none() && self.width == CellWidth::Narrow
     }
 
     pub(super) fn combine(&mut self, mark: char) {

@@ -16,6 +16,7 @@
 - Parser VT incremental no emulador (marco 2), em `emulator::vt`: separa texto UTF-8, controles e sequências ESC, CSI, OSC e DCS, com limites de memória.
 - Grade e cursor no emulador (marco 3), em `emulator::grid`: células, cores, atributos, rolagem, edição, quebra de linha e caracteres largos. `vt::interpret` aplica os eventos do parser à tela.
 - Emulação tradicional no emulador (marco 4): tela alternativa, modos privados, caracteres de desenho, forma do cursor e respostas às perguntas dos programas. `emulator::input::encode` traduz teclado, mouse, colagem e foco do rats-input. A feature `emulator` passa a depender do rats-input.
+- Sessões no emulador (marco 5): `emulator::TerminalSession` roda um programa, mantém tela e histórico, avisa sobre mudanças e recebe a entrada, com ou sem pseudoterminal. A tela principal guarda um histórico limitado e redistribui o texto quando a largura muda, em vez de cortar as linhas.
 
 ## 0.1.0
 

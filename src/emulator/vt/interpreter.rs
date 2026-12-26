@@ -274,6 +274,7 @@ fn csi(screen: &mut Screen, sequence: Sequence<'_>, replies: &mut Vec<u8>) {
             screen.set_column(second.max(1) - 1);
         }
         b'I' => screen.tab(count),
+        b'J' if first == 3 => screen.clear_history(),
         b'J' => {
             if let Some(extent) = extent(first) {
                 screen.erase_screen(extent);

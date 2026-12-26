@@ -17,4 +17,5 @@ testing
 002-parser-vt
 003-grade-cursor
 004-emulacao-tradicional
+005-sessoes-api
 ```

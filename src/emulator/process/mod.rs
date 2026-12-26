@@ -6,8 +6,8 @@ use super::{
     pty::PtyPeer,
 };
 use rustix::{
-    event::{PollFd, PollFlags, Timespec, poll},
-    io::Errno,
+    event::{EventfdFlags, PollFd, PollFlags, Timespec, eventfd, poll},
+    io::{Errno, write},
     process::{Pid, PidfdFlags, Signal, ioctl_tiocsctty, kill_process_group, pidfd_open, setsid},
 };
 use std::{
@@ -76,6 +76,14 @@ impl Process {
     /// PID do programa.
     pub fn id(&self) -> u32 {
         self.child.id()
+    }
+
+    /// Observa o fim do programa sem precisar dele.
+    pub(super) fn watch(&self) -> io::Result<ExitWatch> {
+        Ok(ExitWatch {
+            pidfd: self.pidfd.try_clone()?,
+            canceled: eventfd(0, EventfdFlags::CLOEXEC | EventfdFlags::NONBLOCK)?,
+        })
     }
 
     /// Consulta o fim do programa sem esperar.
@@ -194,6 +202,36 @@ impl Drop for Process {
                 "programa pode ter continuado ativo ou sem ser recolhido"
             );
         }
+    }
+}
+
+/// Espera pelo fim de um programa, que outra thread pode encerrar.
+#[derive(Debug)]
+pub(super) struct ExitWatch {
+    pidfd: OwnedFd,
+    canceled: OwnedFd,
+}
+
+impl ExitWatch {
+    /// Verdadeiro quando o programa termina, sem recolhê-lo. Falso depois de
+    /// [`Self::cancel`].
+    pub(super) fn wait(&self) -> io::Result<bool> {
+        loop {
+            let mut fds = [
+                PollFd::new(&self.canceled, PollFlags::IN),
+                PollFd::new(&self.pidfd, PollFlags::IN),
+            ];
+            match poll(&mut fds, None) {
+                Ok(_) => return Ok(fds[0].revents().is_empty()),
+                Err(Errno::INTR) => {}
+                Err(err) => return Err(err.into()),
+            }
+        }
+    }
+
+    pub(super) fn cancel(&self) {
+        // Só falha se o contador estiver cheio, e aí a espera já termina.
+        let _ = write(&self.canceled, &1u64.to_ne_bytes());
     }
 }
 

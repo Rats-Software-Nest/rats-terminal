@@ -16,7 +16,7 @@ Use as mesmas referências de rats-input e rats-runtime que constam no `Cargo.to
 | Feature | Padrão | Conteúdo |
 | --- | --- | --- |
 | `host` | Sim | [Terminal hospedeiro](host.md) |
-| `emulator` | Não | [Núcleo de emulação](../architecture/emulator.md), ainda sem API |
+| `emulator` | Não | [Núcleo de emulação](../architecture/emulator.md), em desenvolvimento |
 
 Com `default-features = false`, peça `features = ["host"]` para continuar usando o host.
 

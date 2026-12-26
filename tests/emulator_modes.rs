@@ -93,8 +93,8 @@ fn both_screens_follow_the_size() {
     screen.resize(size(5, 2)).unwrap();
     assert_eq!(lines(&screen), ["alt", ""]);
     feed(&mut screen, "\x1b[?1049l");
-    assert_eq!(lines(&screen), ["dois", "tres"]);
-    assert_eq!(position(&screen), (1, 4));
+    assert_eq!(lines(&screen), ["tres", "世"]);
+    assert_eq!(position(&screen), (1, 2));
     assert!(screen.rows().iter().all(|row| row.cells().len() == 5));
 }
 

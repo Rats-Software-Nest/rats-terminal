@@ -1,6 +1,6 @@
 # Arquitetura do emulador
 
-A feature `emulator` compila o módulo `emulator`, desligado por padrão. Hoje ele abre pseudoterminais e controla programas dentro deles, só no Linux, separa em eventos os bytes que eles escrevem, aplica esses eventos a uma tela e traduz a entrada do usuário. Histórico e sessões ainda não existem no código.
+A feature `emulator` compila o módulo `emulator`, desligado por padrão. Uma sessão reúne as partes dele: pseudoterminal e programa, só no Linux, parser, tela com histórico e tradução da entrada.
 
 ## Fronteiras em vigor
 
@@ -14,16 +14,16 @@ A feature `emulator` compila o módulo `emulator`, desligado por padrão. Hoje e
 
 | Arquivo | Responsabilidade |
 | --- | --- |
-| `config.rs` | `TerminalSize` |
+| `config.rs` | `TerminalSize` e `TerminalConfig` |
 | `error.rs` | `TerminalError`, com a causa original |
 | `pty/mod.rs` | Contrato público do pseudoterminal, leitor e escritor |
 | `pty/linux.rs` | Chamadas de sistema, por rustix |
 | `process/mod.rs` | Início, acompanhamento e encerramento do programa |
 | `diagnostics.rs` | Targets dos [logs](../reference/logs.md) |
 
-O pseudoterminal não conhece o programa, e o programa recebe só a ponta que lhe cabe (SEP09). Com isso, uma sessão futura pode ser alimentada com bytes sem PTY.
+O pseudoterminal não conhece o programa, e o programa recebe só a ponta que lhe cabe (SEP09). Com isso, uma sessão também pode ser alimentada com bytes sem PTY.
 
-Leitura e escrita bloqueiam a thread de quem chama, sem criar threads internas. O descritor é não bloqueante por baixo, e cada espera observa também um eventfd. `Pty::close` sinaliza esse eventfd, o que interrompe as duas operações mesmo que um processo em segundo plano mantenha o terminal aberto. Filas e canais entre threads ficam para as sessões.
+Leitura e escrita bloqueiam a thread de quem chama, sem criar threads internas. O descritor é não bloqueante por baixo, e cada espera observa também um eventfd. `Pty::close` sinaliza esse eventfd, o que interrompe as duas operações mesmo que um processo em segundo plano mantenha o terminal aberto. As threads são das [sessões](sessoes).
 
 O programa lidera uma sessão própria, com o pseudoterminal como terminal de controle. Isso exige código entre `fork` e `exec`, o único trecho `unsafe` do emulador, com duas chamadas de sistema. O fim do programa é observado por um pidfd sem recolhê-lo, então os sinais nunca atingem um PID reaproveitado.
 
@@ -60,6 +60,8 @@ Os dados de DCS são entregues em partes, sem acumular, e quem os consome define
 | `grid/screen.rs` | Linhas, região de rolagem, tabulações, modos e operações |
 | `grid/row.rs` | Edição de uma linha, com os pares de caracteres largos inteiros |
 | `grid/cell.rs`, `grid/style.rs`, `grid/cursor.rs` | Conteúdo, aparência e posição |
+| `grid/scrollback.rs` | Linhas que saíram da tela principal, com limites |
+| `grid/reflow.rs` | Redistribuição do texto quando a largura muda |
 | `grid/modes.rs`, `grid/charset.rs` | Modos vistos pela aplicação e caracteres de desenho |
 
 A dependência tem um só sentido: o interpretador conhece a tela, e a tela não conhece sequências (SEP20). As operações são internas, então a aplicação só lê a tela.
@@ -80,8 +82,20 @@ Regras seguidas onde os terminais variam. A referência é o xterm:
 | Limite | Valor | Ao passar |
 | --- | --- | --- |
 | Células da tela | 1.000.000 (`Screen::CELL_LIMIT`) | `new` e `resize` falham, e a tela não muda |
+| Células do histórico | 2.000.000 (`Screen::HISTORY_CELL_LIMIT`) | As linhas mais antigas saem, como ao passar do limite de linhas |
 | Marcas de largura zero por célula | 16 | As seguintes são ignoradas |
 | Repetições por sequência `REP` | Uma tela | O resto é ignorado |
+
+### Histórico e mudança de tamanho
+
+O histórico é matricial, então fica junto da grade. O documental, com blocos, é outro (SEP12) e entra nos marcos 7 e 8. Só a tela principal alimenta o histórico, e só quando a região de rolagem começa no alto da tela, como no xterm. Os espaços sem estilo no fim das linhas não são guardados. Os programas podem limpá-lo com `CSI 3 J` e `ESC c`.
+
+Ao mudar a largura, as linhas que são continuação umas das outras são juntadas e divididas de novo, na tela principal e no histórico. O cursor continua no mesmo caractere. O xterm não redistribui o texto, então aqui as regras são nossas:
+
+- O que não cabe na altura vai para o histórico. Só há perda abaixo do cursor, quando ele está alto demais para que tudo caiba.
+- Linhas voltam do histórico só se a tela estava cheia. Depois de um `clear`, aumentar a janela não traz de volta o que foi limpo.
+- Espaços coloridos até a margem são cortados, em vez de criar linhas novas.
+- A tela alternativa é cortada, porque os programas a redesenham.
 
 ### Respostas
 
@@ -101,6 +115,38 @@ A identificação é a de um VT220 com cores (`CSI ? 62 ; 22 c`). As perguntas s
 A codificação é separada da interpretação da saída (SEP10) e usa os tipos do rats-input (DEP04). Os dois lados se encontram só em `Modes`. O texto digitado é separado dos atalhos (DEP05).
 
 A roda vira setas, três por passo, quando a tela alternativa está em uso e o programa não pediu o mouse. O modo 1007 desliga isso.
+
+(sessoes)=
+## Sessões
+
+| Arquivo | Responsabilidade |
+| --- | --- |
+| `session/mod.rs` | `TerminalSession`, transporte e eventos |
+| `session/model.rs` | Parser, tela, título e visão, alterados sob uma só trava |
+| `session/snapshot.rs` | Cópia para desenhar |
+| `session/program.rs` | Pseudoterminal, programa e as três threads, só no Linux |
+| `session/signals.rs`, `session/queue.rs` | Avisos pendentes e bytes a caminho do programa |
+| `session/lock.rs` | Trava justa |
+| `event.rs` | `TerminalEvent` |
+
+Uma sessão com programa usa três threads (D07). A de leitura aplica a saída direto ao modelo, em trechos de 4 KiB, sem fila intermediária. Se ela não acompanha, o buffer do kernel enche e o programa espera, então nenhum byte é descartado. A de escrita leva a entrada e as respostas ao programa, que pode demorar a ler. A terceira espera o fim do programa. Sem programa, a aplicação faz o papel das duas primeiras pelo `Transport`, com o mesmo código.
+
+As garantias são estas:
+
+- **Consistência.** Snapshot, mudança de tamanho e saída disputam uma trava só. O programa é avisado do novo tamanho sob ela, então o que ele desenhar em resposta encontra a tela já alterada.
+- **Interface livre.** A trava é justa: quem espera é atendido depois do trecho em andamento, mesmo com saída contínua. Só `terminate` e o descarte esperam pelo programa.
+- **Eventos sem fila.** Cada tipo de aviso ocupa um lugar. Uma aplicação lenta recebe um `Changed` em vez de mil, e o título mais recente.
+- **Fim ordenado.** `Exited` vem depois da saída do programa. Se outro processo mantém o terminal aberto, ele é avisado após no máximo 250 ms, e a sessão continua a receber a saída desse processo.
+- **Encerramento.** O descarte encerra o programa, fecha o pseudoterminal e espera as três threads, mesmo que um processo em segundo plano continue vivo.
+
+| Limite | Valor | Ao passar |
+| --- | --- | --- |
+| Entrada pendente | 1 MiB (`TerminalSession::INPUT_LIMIT`) | `write` e `send` falham com `InputFull`, sem enviar uma parte |
+| Respostas pendentes | 64 KiB | As novas são descartadas, com um aviso no log |
+| Título | 1024 caracteres | O resto é cortado |
+| Histórico | 10 mil linhas (`TerminalConfig::history_lines`) | As mais antigas saem |
+
+A entrada é aceita enquanto a fila está abaixo do limite, então uma colagem maior que ele cabe inteira em uma fila vazia. As respostas têm um limite menor para que um programa que só pergunta não impeça o usuário de digitar.
 
 ## Crescimento
 

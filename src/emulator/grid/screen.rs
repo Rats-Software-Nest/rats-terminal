@@ -4,7 +4,12 @@ use std::ops::RangeInclusive;
 
 use unicode_width::UnicodeWidthChar;
 
-use super::{Charset, Cursor, CursorShape, Modes, Row, Style, cursor::Pen};
+use super::{
+    Cell, Charset, Cursor, CursorShape, Modes, Row, Style, Wrap,
+    cursor::Pen,
+    reflow::{Mark, reflow},
+    scrollback::Scrollback,
+};
 use crate::emulator::{TerminalError, TerminalSize};
 
 const TAB_WIDTH: usize = 8;
@@ -24,10 +29,12 @@ pub(in crate::emulator) enum Direction {
     Down,
 }
 
-/// Tela visível de um terminal, sem histórico.
+/// Tela visível de um terminal e o histórico das linhas que saíram dela.
 #[derive(Clone, Debug)]
 pub struct Screen {
     rows: Vec<Row>,
+    /// Só da tela principal.
+    history: Scrollback,
     columns: usize,
     pen: Pen,
     saved: Pen,
@@ -56,14 +63,26 @@ impl Screen {
     /// Máximo de células. Acima dele, a tela não é criada.
     pub const CELL_LIMIT: usize = 1_000_000;
 
-    /// Tela vazia. Falha se o tamanho passar de [`Self::CELL_LIMIT`].
+    /// Máximo de células do histórico, qualquer que seja o limite de linhas.
+    pub const HISTORY_CELL_LIMIT: usize = Scrollback::CELL_LIMIT;
+
+    /// Tela vazia e sem histórico. Falha se o tamanho passar de
+    /// [`Self::CELL_LIMIT`].
     pub fn new(size: TerminalSize) -> Result<Self, TerminalError> {
-        let (columns, rows) = dimensions(size)?;
-        Ok(Self::blank(columns, rows))
+        Self::with_history(size, 0)
     }
 
-    fn blank(columns: usize, rows: usize) -> Self {
+    /// Tela vazia que guarda até `lines` linhas que saírem pelo começo. As mais
+    /// antigas são descartadas ao passar disso ou de
+    /// [`Self::HISTORY_CELL_LIMIT`].
+    pub fn with_history(size: TerminalSize, lines: usize) -> Result<Self, TerminalError> {
+        let (columns, rows) = dimensions(size)?;
+        Ok(Self::blank(columns, rows, lines))
+    }
+
+    fn blank(columns: usize, rows: usize, history: usize) -> Self {
         Self {
+            history: Scrollback::new(history),
             rows: vec![Row::new(columns, Style::default()); rows],
             columns,
             pen: Pen::default(),
@@ -90,6 +109,26 @@ impl Screen {
         self.columns
     }
 
+    /// Se [`Self::resize`] aceita o tamanho.
+    pub(in crate::emulator) fn check(size: TerminalSize) -> Result<(), TerminalError> {
+        dimensions(size).map(drop)
+    }
+
+    /// Linhas que saíram pelo começo da tela principal, da mais antiga para a
+    /// mais recente. Podem ter menos células que a tela.
+    pub fn history(&self) -> impl DoubleEndedIterator<Item = &Row> + ExactSizeIterator {
+        self.history.iter()
+    }
+
+    /// Quantas linhas já entraram no histórico, inclusive as descartadas.
+    pub(in crate::emulator) const fn history_received(&self) -> u64 {
+        self.history.received()
+    }
+
+    pub(in crate::emulator) fn clear_history(&mut self) {
+        self.history.clear();
+    }
+
     pub const fn cursor(&self) -> Cursor {
         Cursor {
             row: self.pen.row,
@@ -104,18 +143,32 @@ impl Screen {
         &self.modes
     }
 
-    /// Muda o tamanho e desfaz a região de rolagem. O texto não é redistribuído:
-    /// colunas a menos cortam as linhas. Linhas a menos saem do fim enquanto
-    /// houver linhas abaixo do cursor, e depois do começo.
+    /// Muda o tamanho e desfaz a região de rolagem.
+    ///
+    /// Na tela principal, o texto é redistribuído na nova largura, junto com o
+    /// histórico. O que não couber na altura vai para o histórico, e volta dele
+    /// se a tela estava cheia e sobrar espaço. O cursor continua no mesmo
+    /// caractere. A tela alternativa só é cortada, porque os programas a
+    /// redesenham.
     ///
     /// Se o tamanho passar de [`Self::CELL_LIMIT`], falha e a tela não muda.
     pub fn resize(&mut self, size: TerminalSize) -> Result<(), TerminalError> {
         let (columns, rows) = dimensions(size)?;
-        let pens = [&mut self.pen, &mut self.saved];
-        resize_rows(&mut self.rows, pens, columns, rows);
+        let reflowed = columns != self.columns;
+        let history = &mut self.history;
         if let Some(Hidden { rows: main, saved }) = &mut self.main {
+            crop(
+                &mut self.rows,
+                [&mut self.pen, &mut self.saved],
+                columns,
+                rows,
+            );
             // O cursor salvo é o que a tela principal terá ao voltar.
-            resize_rows(main, [saved], columns, rows);
+            let mut unused = *saved;
+            fit(history, main, [saved, &mut unused], columns, rows, reflowed);
+        } else {
+            let pens = [&mut self.pen, &mut self.saved];
+            fit(history, &mut self.rows, pens, columns, rows, reflowed);
         }
         if columns != self.columns {
             let known = self.tabs.len();
@@ -127,9 +180,9 @@ impl Screen {
         Ok(())
     }
 
-    /// Volta ao estado inicial, com o mesmo tamanho.
+    /// Volta ao estado inicial, com o mesmo tamanho e sem histórico.
     pub(in crate::emulator) fn reset(&mut self) {
-        *self = Self::blank(self.columns, self.rows.len());
+        *self = Self::blank(self.columns, self.rows.len(), self.history.line_limit());
     }
 
     /// Volta modos, região, estilo e cursor salvo ao padrão, sem apagar nada nem
@@ -210,7 +263,7 @@ impl Screen {
         let wide = width > 1;
         self.last = Some(character);
         if self.pen.wrap_pending && self.autowrap {
-            self.wrap();
+            self.wrap(Wrap::Full);
         }
         let style = self.pen.style;
         if self.pen.column + width > self.columns {
@@ -219,7 +272,7 @@ impl Screen {
                 return;
             }
             self.rows[self.pen.row].erase(self.pen.column..self.columns, style.erased());
-            self.wrap();
+            self.wrap(Wrap::Gap);
         }
         let (row, column) = (self.pen.row, self.pen.column);
         if self.insert {
@@ -235,10 +288,14 @@ impl Screen {
         !self.pen.wrap_pending && self.pen.column > 0
     }
 
-    fn wrap(&mut self) {
+    fn wrap(&mut self, wrap: Wrap) {
         self.pen.column = 0;
+        if self.rows.len() == 1 {
+            // A linha vai direto para o histórico.
+            self.rows[0].set_wrap(wrap);
+        }
         if self.index() && self.pen.row > 0 {
-            self.rows[self.pen.row - 1].set_wrapped(true);
+            self.rows[self.pen.row - 1].set_wrap(wrap);
         }
     }
 
@@ -376,6 +433,9 @@ impl Screen {
         for row in &mut self.rows[others] {
             row.erase(0..self.columns, self.pen.style.erased());
         }
+        if self.rows[0].cells().iter().all(Cell::is_blank) {
+            self.detach(0);
+        }
     }
 
     pub(in crate::emulator) fn erase_characters(&mut self, count: usize) {
@@ -401,11 +461,38 @@ impl Screen {
         if (top..=bottom).contains(&self.pen.row) {
             self.set_column(0);
             self.shift(self.pen.row..=bottom, direction, count);
+            self.detach(self.pen.row);
         }
     }
 
+    /// Rola a região. O que sai pelo começo da tela principal vai para o
+    /// histórico, mesmo que a região não chegue ao fim da tela, como no xterm.
     pub(in crate::emulator) fn scroll(&mut self, direction: Direction, count: usize) {
-        self.shift(self.region.0..=self.region.1, direction, count);
+        let (top, bottom) = self.region;
+        let kept = matches!(direction, Direction::Up)
+            && top == 0
+            && self.main.is_none()
+            && self.history.line_limit() > 0;
+        if kept {
+            for row in self.rows[..=bottom].iter_mut().take(count) {
+                self.history.push(row.archive());
+            }
+        }
+        self.shift(top..=bottom, direction, count);
+        // Rolar tudo separa o histórico da tela. Com uma linha só, quem decide é
+        // a quebra.
+        if !kept || (count > bottom && bottom > 0) {
+            self.detach(top);
+        }
+    }
+
+    /// A linha deixa de ser continuação da anterior.
+    fn detach(&mut self, row: usize) {
+        if let Some(above) = row.checked_sub(1) {
+            self.rows[above].set_wrap(Wrap::None);
+        } else if self.main.is_none() {
+            self.history.end_last();
+        }
     }
 
     /// Desloca as linhas de um trecho. As que saem são perdidas.
@@ -430,13 +517,10 @@ impl Screen {
                 Direction::Up => len - count - 1,
                 Direction::Down => len - 1,
             };
-            rows[last].set_wrapped(false);
+            rows[last].set_wrap(Wrap::None);
         }
         for row in &mut rows[fresh] {
             row.erase(0..self.columns, self.pen.style.erased());
-        }
-        if let Some(above) = top.checked_sub(1) {
-            self.rows[above].set_wrapped(false);
         }
     }
 
@@ -529,20 +613,92 @@ impl Screen {
     }
 }
 
-/// Muda o tamanho de uma tela. O primeiro cursor decide quais linhas saem.
-fn resize_rows<const N: usize>(
-    lines: &mut Vec<Row>,
-    pens: [&mut Pen; N],
+/// Ajusta a tela principal e o histórico ao novo tamanho. O primeiro cursor é o
+/// que precisa continuar visível.
+fn fit(
+    history: &mut Scrollback,
+    rows: &mut Vec<Row>,
+    [cursor, saved]: [&mut Pen; 2],
     columns: usize,
-    rows: usize,
+    height: usize,
+    reflowed: bool,
 ) {
+    let previous = rows.len();
+    // Linhas vazias depois do cursor são só espaço livre.
+    let empty = rows[cursor.row + 1..]
+        .iter()
+        .rev()
+        .take_while(|row| row.is_empty())
+        .count();
+    rows.truncate(previous - empty);
+    let full = empty == 0;
+
+    let mut lines = history.take();
+    let top = lines.len();
+    let below = (saved.row + 1).saturating_sub(rows.len());
+    let mark = |pen: &Pen| Mark {
+        row: top + pen.row,
+        column: pen.column + usize::from(pen.wrap_pending),
+    };
+    let mut marks = [
+        mark(cursor),
+        Mark {
+            row: top + saved.row - below,
+            ..mark(saved)
+        },
+        Mark {
+            row: top,
+            column: 0,
+        },
+    ];
+    lines.extend(rows.drain(..));
+    if reflowed {
+        lines = reflow(lines, columns, &mut marks);
+    }
+
+    let [cursor_mark, saved_mark, top_mark] = marks;
+    let needed = lines.len().saturating_sub(height);
+    let first = if full {
+        needed
+    } else {
+        needed.max(top_mark.row)
+    };
+    let first = first.min(cursor_mark.row);
+    let mut visible = lines.split_off(first);
+    if visible.len() > height {
+        visible.truncate(height);
+        visible[height - 1].set_wrap(Wrap::None);
+    }
+    rows.extend(visible);
+    for row in rows.iter_mut() {
+        row.resize(columns);
+    }
+    rows.resize_with(height, || Row::new(columns, Style::default()));
+    history.restore(lines);
+
+    for (pen, mark, below) in [(cursor, cursor_mark, 0), (saved, saved_mark, below)] {
+        pen.row = (mark.row + below).saturating_sub(first).min(height - 1);
+        pen.wrap_pending = mark.column >= columns;
+        pen.column = mark.column.min(columns - 1);
+    }
+}
+
+/// Corta ou completa a tela alternativa. O primeiro cursor decide quais linhas
+/// saem.
+fn crop<const N: usize>(lines: &mut Vec<Row>, pens: [&mut Pen; N], columns: usize, rows: usize) {
     let hidden = pens
         .first()
         .map_or(0, |pen| (pen.row + 1).saturating_sub(rows));
     lines.drain(..hidden);
     lines.truncate(rows);
     for row in lines.iter_mut() {
-        row.resize(columns);
+        if row.cells().len() != columns {
+            row.resize(columns);
+            row.set_wrap(Wrap::None);
+        }
+    }
+    if let Some(last) = lines.last_mut() {
+        last.set_wrap(Wrap::None);
     }
     lines.resize_with(rows, || Row::new(columns, Style::default()));
     for pen in pens {

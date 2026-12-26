@@ -12,7 +12,9 @@
 | `tests/emulator_grid.rs` | Tela: cursor, estilos, rolagem, edição, Unicode, tamanho e comparação com o `alacritty_terminal` | Todos |
 | `tests/emulator_modes.rs` | Tela alternativa, modos, conjuntos de caracteres e respostas | Todos |
 | `tests/emulator_input.rs` | Bytes de teclado, mouse, colagem e foco | Todos |
-| `tests/emulator_programs.rs` | Programas em um pseudoterminal, com tela, respostas e entrada juntas | Linux |
+| `tests/emulator_history.rs` | Histórico, seus limites e redistribuição do texto | Todos |
+| `tests/emulator_session.rs` | Sessões: isolamento, eventos, snapshots, visão, limites e encerramento | Todos, com programas só no Linux |
+| `tests/emulator_programs.rs` | Programas interativos em sessões, comandados pela entrada | Linux |
 | `tests/emulator_resources.rs` | Descritores liberados e logs sem conteúdo no emulador | Linux |
 
 Os testes do emulador usam `/bin/sh` e comandos do coreutils e do procps.
@@ -25,7 +27,7 @@ Para rodar um cenário só:
 cargo test --test host_session unwinding_restores_a_session
 ```
 
-Os testes com vim, less, nano, htop e tmux ficam ignorados, porque dependem de programas que a CI pode não ter. Com eles instalados:
+Os testes com bash, vim, less, nano, htop e tmux ficam ignorados, porque dependem de programas que a CI pode não ter. Com eles instalados:
 
 ```sh
 cargo test --features emulator --test emulator_programs -- --include-ignored
@@ -48,7 +50,7 @@ mkdir -p fuzz/corpus/screen
 cargo +nightly fuzz run screen fuzz/corpus/screen tests/fixtures/vt
 ```
 
-Para medir a vazão:
+Para medir a vazão, o snapshot e a mudança de largura:
 
 ```sh
 cargo bench --features emulator --bench parser --bench screen
@@ -64,4 +66,4 @@ cargo llvm-cov --locked --all-features --summary-only
 
 Em 24/12/2026, no Linux com Rust 1.97.0, a cobertura do host era de 95,56% das linhas (237 de 248) e 91,89% das regiões. Faltam as falhas de `enable_raw_mode` e de `poll`, e a falha de restauração em `Session::close`.
 
-A cobertura não é verificada na CI. As metas por componente (CI18) passam a valer quando o emulador tiver código.
+A cobertura não é verificada na CI. A do emulador está no registro de cada marco.
