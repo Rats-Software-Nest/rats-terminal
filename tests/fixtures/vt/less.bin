@@ -1,0 +1,48 @@
+[?1049h[22;0;0t[?1h=      1 // Ação 🐀
+      2 fn main() {
+      3     println!("olá, 世界");
+      4 }
+      5 // linha 0
+      6 // linha 1
+      7 // linha 2
+      8 // linha 3
+      9 // linha 4
+     10 // linha 5
+     11 // linha 6
+[7mexemplo.rs[27m[K[K     12 // linha 7
+     13 // linha 8
+     14 // linha 9
+     15 // linha 10
+     16 // linha 11
+     17 // linha 12
+     18 // linha 13
+     19 // linha 14
+     20 // linha 15
+     21 // linha 16
+     22 // linha 17
+:[K[K/[Kll[Kii[Knn[Khh[Kaa[K  [K11[K[1;1H     12 // linha 7
+[2;1H     13 // linha 8
+[3;1H     14 // linha 9
+[4;1H     15 // linha 10
+[5;1H     16 // linha 11
+[6;1H     17 // linha 12
+[7;1H     18 // linha 13
+[8;1H     19 // linha 14
+[9;1H     20 // linha 15
+[10;1H     21 // linha 16
+[11;1H     22 // linha 17
+[12;1H[1;1H     12 // linha 7
+[2;1H     13 // linha 8
+[3;1H     14 // linha 9
+[4;1H     15 // [7mlinha 1[27m0
+[5;1H     16 // [7mlinha 1[27m1
+[6;1H     17 // [7mlinha 1[27m2
+[7;1H     18 // [7mlinha 1[27m3
+[8;1H     19 // [7mlinha 1[27m4
+[9;1H     20 // [7mlinha 1[27m5
+[10;1H     21 // [7mlinha 1[27m6
+[11;1H     22 // [7mlinha 1[27m7
+[12;1H     23 // [7mlinha 1[27m8
+     24 // [7mlinha 1[27m9
+[1m~[0m
+[7m(END)[27m[K[K[?1l>[?1049l[23;0;0t

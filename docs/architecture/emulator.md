@@ -1,6 +1,6 @@
 # Arquitetura do emulador
 
-A feature `emulator` compila o módulo `emulator`, desligado por padrão. Hoje ele abre pseudoterminais e controla programas dentro deles, só no Linux. Parser, grade, histórico e sessões ainda não existem no código.
+A feature `emulator` compila o módulo `emulator`, desligado por padrão. Hoje ele abre pseudoterminais e controla programas dentro deles, só no Linux, e separa em eventos os bytes que eles escrevem. Interpretador, grade, histórico e sessões ainda não existem no código.
 
 ## Fronteiras em vigor
 
@@ -26,6 +26,31 @@ O pseudoterminal não conhece o programa, e o programa recebe só a ponta que lh
 Leitura e escrita bloqueiam a thread de quem chama, sem criar threads internas. O descritor é não bloqueante por baixo, e cada espera observa também um eventfd. `Pty::close` sinaliza esse eventfd, o que interrompe as duas operações mesmo que um processo em segundo plano mantenha o terminal aberto. Filas e canais entre threads ficam para as sessões.
 
 O programa lidera uma sessão própria, com o pseudoterminal como terminal de controle. Isso exige código entre `fork` e `exec`, o único trecho `unsafe` do emulador, com duas chamadas de sistema. O fim do programa é observado por um pidfd sem recolhê-lo, então os sinais nunca atingem um PID reaproveitado.
+
+## Parser
+
+| Arquivo | Responsabilidade |
+| --- | --- |
+| `vt/parser.rs` | Máquina de estados, UTF-8, limites e contagem do que foi descartado |
+| `vt/sequence.rs` | Eventos, cabeçalho das sequências e parâmetros |
+
+O parser segue o [diagrama de Paul Williams](https://vt100.net/emu/dec_ansi_parser), com entrada em UTF-8. Ele reconhece a forma das sequências e não o significado, que cabe ao interpretador (SEP08). Os eventos emprestam os dados da entrada, então texto e DCS não são copiados. Ele não usa o PTY e compila em qualquer sistema.
+
+Regras que a gramática deixa em aberto:
+
+- Os controles C1 só existem codificados em UTF-8 e chegam como `Control`. Eles nunca iniciam uma sequência, para que texto comum não vire comando.
+- OSC termina com BEL ou ST. DCS, só com ST. Uma string interrompida por outra sequência é descartada, e DCS avisa com `complete: false`.
+- SOS, PM e APC são lidos até o fim, sem evento.
+- Um caractere fora de ASCII no meio de um cabeçalho encerra a sequência e é lido como texto.
+
+| Limite | Valor | Ao passar |
+| --- | --- | --- |
+| Dados de OSC | 64 KiB (`OSC_LIMIT`) | A sequência inteira é descartada |
+| Parâmetros e subparâmetros | 64 valores (`Params::LIMIT`) | A sequência inteira é descartada |
+| Bytes intermediários | 2 | A sequência inteira é descartada |
+| Valor de um parâmetro | 65535 | O valor fica no máximo |
+
+Os dados de DCS são entregues em partes, sem acumular, e quem os consome define o limite.
 
 ## Crescimento
 

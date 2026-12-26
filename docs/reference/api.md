@@ -28,5 +28,9 @@ Exige a feature `emulator`. Os itens ficam em `rats_terminal::emulator` e podem 
 | `pty::PtyReader` | Saída do programa, por `std::io::Read`. Existe um por pseudoterminal. |
 | `pty::PtyWriter` | Entrada do programa, por `std::io::Write`. Pode ser clonado. |
 | `process::Process` | Inicia um `std::process::Command`, espera o fim e encerra. |
+| `vt::Parser` | Recebe bytes e produz eventos, com o estado guardado entre as chamadas. |
+| `vt::Event` | Texto, controle, ESC, CSI, OSC ou DCS, com dados emprestados. |
+| `vt::Sequence`, `vt::Params` | Cabeçalho de uma sequência e seus parâmetros. |
+| `vt::Discarded` | Contagem de sequências descartadas e de UTF-8 inválido. |
 
 [Rustdoc da biblioteca](../rustdoc/rats_terminal/index.html){.external}

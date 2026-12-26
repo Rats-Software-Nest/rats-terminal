@@ -1,0 +1,3 @@
+# Bytes exatos: sem conversão de fim de linha no Windows.
+*.bin -text
+*.snap text eol=lf

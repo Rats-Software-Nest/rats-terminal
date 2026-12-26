@@ -13,6 +13,7 @@
 - Consumidores rats-wgpu, rats-wak, rats-chatgpt e rats-music validados contra a nova estrutura (entrega 0-F), sem mudança necessária no uso de `run`.
 - `run` entrega `Event::Text` depois de `Event::Key` para cada caractere digitado, com a caixa original, e copia para o clipboard por OSC 52. Aplicações que inserem texto a partir de `Event::Key` e também tratam `Event::Text` precisam escolher um dos dois.
 - Primeira parte do emulador (marco 1), na feature `emulator` e só no Linux: `pty` abre pseudoterminais com leitura, escrita e redimensionamento, e `process` inicia, acompanha e encerra programas neles. A API pode mudar até as sessões existirem.
+- Parser VT incremental no emulador (marco 2), em `emulator::vt`: separa texto UTF-8, controles e sequências ESC, CSI, OSC e DCS, com limites de memória. Ainda não interpreta as sequências.
 
 ## 0.1.0
 

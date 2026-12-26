@@ -32,5 +32,6 @@ Dependências novas passam pela política do `deny.toml`: licenças permissivas,
 | `ci.yml` | PR, `develop` e `main` | Formatação, Clippy, testes e features nos três sistemas, e a versão mínima do Rust no Linux |
 | `docs.yml` | PR, `develop`, `main` e releases | Gera a documentação e guarda o artefato. Fora de PRs, publica no GitHub Pages se a variável `RATS_DOCS_PAGES` for `enabled` |
 | `security.yml` | PR, `develop`, `main` e toda segunda-feira | `cargo-deny` e `cargo-audit` |
+| `fuzz.yml` | PR que muda o parser e toda segunda-feira | Fuzzing do parser, por 1 minuto em PRs e 20 na execução semanal |
 
 O site publicado reúne a documentação da `develop` e a de cada versão estável com tag na `main`.
