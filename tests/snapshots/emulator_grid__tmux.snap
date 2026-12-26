@@ -1,0 +1,19 @@
+---
+source: tests/emulator_grid.rs
+expression: describe(&screen)
+---
+Cursor { row: 0, column: 0, visible: true }
+ 0|cor
+     0..3 texto=Indexed(160) bold
+ 1|
+ 2|
+ 3|
+ 4|
+ 5|
+ 6|
+ 7|
+ 8|
+ 9|
+10|
+11|[x] 0:sh*                     "vm" 14:54 26-Dec-26
+     0..50 texto=Indexed(0) fundo=Indexed(2)
