@@ -1,6 +1,6 @@
 # Desenvolvimento
 
-Como contribuir e testar, e o registro das entregas do Marco 0.
+Como contribuir e testar, e o registro das entregas.
 
 ```{toctree}
 :maxdepth: 1
@@ -13,4 +13,5 @@ testing
 000-0d-logs
 000-0e-docs-automacao
 000-0f-validacao
+001-pty-processos
 ```

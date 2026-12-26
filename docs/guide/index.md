@@ -7,4 +7,5 @@ Como instalar a biblioteca e usá-la em uma aplicação.
 
 installation
 host
+emulator
 ```
