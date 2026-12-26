@@ -16,4 +16,5 @@ testing
 001-pty-processos
 002-parser-vt
 003-grade-cursor
+004-emulacao-tradicional
 ```

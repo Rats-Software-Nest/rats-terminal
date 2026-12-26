@@ -104,9 +104,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "985ede7b27e96936c369ba18787c9178af0ef38d130792fc88e936242a7071c4"
 
 [[package]]
+name = "rats-input"
+version = "0.1.1"
+source = "git+https://github.com/Rats-Software-Nest/rats-input?tag=v0.1.1#6d61aa1d9af32ef1df5e62d9ae904757d799c7c4"
+
+[[package]]
 name = "rats-terminal"
 version = "0.1.0"
 dependencies = [
+ "rats-input",
  "rustix",
  "tracing",
  "unicode-width",

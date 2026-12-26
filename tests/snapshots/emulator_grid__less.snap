@@ -2,7 +2,7 @@
 source: tests/emulator_grid.rs
 expression: describe(&screen)
 ---
-Cursor { row: 11, column: 5, visible: true }
+Cursor { row: 11, column: 5, visible: true, shape: Default, blinking: None }
  0|     15 // linha 10
      11..18 inverse
  1|     16 // linha 11

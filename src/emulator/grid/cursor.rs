@@ -1,14 +1,28 @@
 //! Posição de escrita e o que é salvo com ela.
 
-use super::Style;
+use super::{Style, charset::Charset};
 
-/// Posição do cursor, contada a partir de zero.
+/// Desenho do cursor.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum CursorShape {
+    /// O preferido pela aplicação. O programa não escolheu.
+    #[default]
+    Default,
+    Block,
+    Underline,
+    Bar,
+}
+
+/// Posição do cursor, contada a partir de zero, e aparência.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Cursor {
     pub row: usize,
     pub column: usize,
     /// Falso quando o programa pediu para escondê-lo.
     pub visible: bool,
+    pub shape: CursorShape,
+    /// `None` quando o programa não escolheu.
+    pub blinking: Option<bool>,
 }
 
 /// Estado interno. Uma cópia dele é o que `ESC 7` salva.
@@ -21,4 +35,8 @@ pub(super) struct Pen {
     /// Linhas contadas a partir da região de rolagem.
     pub origin: bool,
     pub style: Style,
+    /// Conjuntos G0 e G1.
+    pub charsets: [Charset; 2],
+    /// Qual dos dois está em uso.
+    pub shift: usize,
 }

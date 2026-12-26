@@ -1,9 +1,9 @@
 //! Núcleo de emulação de terminal, em desenvolvimento.
 //!
-//! Hoje oferece quatro partes: [`pty`] abre o pseudoterminal, [`process`]
+//! Hoje oferece cinco partes: [`pty`] abre o pseudoterminal, [`process`]
 //! inicia, acompanha e encerra o programa, [`vt`] interpreta os bytes que ele
-//! escreve, e [`grid`] guarda a tela resultante. Histórico e sessões entram em
-//! submódulos próprios, cada um no marco que o implementa. Até as sessões
+//! escreve, [`grid`] guarda a tela resultante, e [`input`] traduz o que o usuário
+//! digita. Histórico e sessões entram em submódulos próprios, cada um no marco que o implementa. Até as sessões
 //! existirem, esta API pode mudar.
 //!
 //! O núcleo não depende do módulo `host`, do Ratatui, do Crossterm nem do
@@ -13,6 +13,7 @@ mod config;
 mod diagnostics;
 mod error;
 pub mod grid;
+pub mod input;
 #[cfg(target_os = "linux")]
 pub mod process;
 #[cfg(target_os = "linux")]

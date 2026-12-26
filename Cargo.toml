@@ -12,7 +12,7 @@ default = ["host"]
 # Controle do terminal hospedeiro para aplicações Ratatui.
 host = ["dep:crossterm", "dep:ratatui", "dep:rats-input", "dep:rats-runtime", "dep:tracing"]
 # Núcleo de emulação, em desenvolvimento. Não pode depender das dependências do host.
-emulator = ["dep:rustix", "dep:tracing", "dep:unicode-width"]
+emulator = ["dep:rats-input", "dep:rustix", "dep:tracing", "dep:unicode-width"]
 
 [dependencies]
 ratatui = { version = "0.30.2", default-features = false, features = ["crossterm_0_29"], optional = true }
@@ -63,6 +63,18 @@ required-features = ["emulator"]
 
 [[test]]
 name = "emulator_grid"
+required-features = ["emulator"]
+
+[[test]]
+name = "emulator_input"
+required-features = ["emulator"]
+
+[[test]]
+name = "emulator_modes"
+required-features = ["emulator"]
+
+[[test]]
+name = "emulator_programs"
 required-features = ["emulator"]
 
 [[bench]]

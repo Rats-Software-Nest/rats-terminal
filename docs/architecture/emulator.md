@@ -1,6 +1,6 @@
 # Arquitetura do emulador
 
-A feature `emulator` compila o módulo `emulator`, desligado por padrão. Hoje ele abre pseudoterminais e controla programas dentro deles, só no Linux, separa em eventos os bytes que eles escrevem e aplica esses eventos a uma tela. Tela alternativa, histórico e sessões ainda não existem no código.
+A feature `emulator` compila o módulo `emulator`, desligado por padrão. Hoje ele abre pseudoterminais e controla programas dentro deles, só no Linux, separa em eventos os bytes que eles escrevem, aplica esses eventos a uma tela e traduz a entrada do usuário. Histórico e sessões ainda não existem no código.
 
 ## Fronteiras em vigor
 
@@ -56,10 +56,11 @@ Os dados de DCS são entregues em partes, sem acumular, e quem os consome define
 
 | Arquivo | Responsabilidade |
 | --- | --- |
-| `vt/interpreter.rs` | Significado de cada sequência, inclusive cores e atributos |
+| `vt/interpreter.rs` | Significado de cada sequência, inclusive cores e atributos, e respostas |
 | `grid/screen.rs` | Linhas, região de rolagem, tabulações, modos e operações |
 | `grid/row.rs` | Edição de uma linha, com os pares de caracteres largos inteiros |
 | `grid/cell.rs`, `grid/style.rs`, `grid/cursor.rs` | Conteúdo, aparência e posição |
+| `grid/modes.rs`, `grid/charset.rs` | Modos vistos pela aplicação e caracteres de desenho |
 
 A dependência tem um só sentido: o interpretador conhece a tela, e a tela não conhece sequências (SEP20). As operações são internas, então a aplicação só lê a tela.
 
@@ -71,6 +72,9 @@ Regras seguidas onde os terminais variam. A referência é o xterm:
 - Inserir e remover linhas leva o cursor à primeira coluna.
 - A largura vale por caractere, pelo Unicode, como os programas a calculam. Um emoji formado por vários, unidos por U+200D, ocupa a soma das partes.
 - Alterar metade de um caractere largo apaga a outra.
+- A tela alternativa começa sempre vazia e é descartada na volta. O xterm a preserva nos modos 47 e 1047.
+- Voltar com o modo 1049 sem ter entrado não move o cursor.
+- A mudança para 132 colunas é ignorada, como no xterm sem configuração. O tamanho cabe à aplicação.
 - Os controles C1, que o parser entrega como `Control`, são ignorados.
 
 | Limite | Valor | Ao passar |
@@ -78,6 +82,25 @@ Regras seguidas onde os terminais variam. A referência é o xterm:
 | Células da tela | 1.000.000 (`Screen::CELL_LIMIT`) | `new` e `resize` falham, e a tela não muda |
 | Marcas de largura zero por célula | 16 | As seguintes são ignoradas |
 | Repetições por sequência `REP` | Uma tela | O resto é ignorado |
+
+### Respostas
+
+O programa pode perguntar a posição do cursor, o estado de um modo, o tamanho em células, a identificação e a versão. As respostas só levam números e o nome da biblioteca. Título, clipboard e qualquer texto que o programa tenha enviado nunca voltam, porque chegariam ao shell como se fossem digitados.
+
+A identificação é a de um VT220 com cores (`CSI ? 62 ; 22 c`). As perguntas sobre as cores do tema ficam sem resposta: só a aplicação as conhece.
+
+## Entrada
+
+| Arquivo | Responsabilidade |
+| --- | --- |
+| `input/mod.rs` | Escolha do que é para o programa |
+| `input/keyboard.rs` | Teclas e modificadores, no formato do xterm |
+| `input/mouse.rs` | Formatos original e SGR, e roda como setas |
+| `input/paste.rs` | Colagem, com ou sem delimitadores |
+
+A codificação é separada da interpretação da saída (SEP10) e usa os tipos do rats-input (DEP04). Os dois lados se encontram só em `Modes`. O texto digitado é separado dos atalhos (DEP05).
+
+A roda vira setas, três por passo, quando a tela alternativa está em uso e o programa não pediu o mouse. O modo 1007 desliga isso.
 
 ## Crescimento
 

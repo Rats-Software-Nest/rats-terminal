@@ -23,7 +23,7 @@ fn size(columns: u16, rows: u16) -> TerminalSize {
 }
 
 fn feed(screen: &mut Screen, bytes: &[u8]) {
-    Parser::new().advance(bytes, |event| interpret(screen, event));
+    Parser::new().advance(bytes, |event| interpret(screen, event, &mut Vec::new()));
 }
 
 fn run(columns: u16, rows: u16, input: &str) -> Screen {
@@ -395,7 +395,7 @@ fn resets_and_fills() {
 #[test]
 fn ignores_what_it_does_not_represent() {
     check(
-        "a\x07\x0e\x0f\u{85}\u{84}\x1b[?1049h\x1b[5n\x1b[3 q\x1b[?2004h\x1b]0;t\x07\x1bPqx\x1b\\\x1b(Bb",
+        "a\x07\x0e\x0f\u{85}\u{84}\x1b[?2026h\x1b[5n\x1b[3 q\x1b[?2004h\x1b]0;t\x07\x1bPqx\x1b\\\x1b(Bb",
         ["ab", "", "", ""],
         (0, 2),
     );
@@ -729,6 +729,8 @@ fn agreed() -> impl Strategy<Value = String> {
     prop_oneof![
         3 => "[ -~]{1,20}",
         2 => styles(),
+        1 => select(vec!["\x1b(0", "\x1b(B", "\x1b)0", "\x0e", "\x0f", "\x1b[?1049h", "\x1b[?1049l"])
+            .prop_map(String::from),
         1 => Just("\r\n".to_owned()),
         1 => (1..8, 1..14).prop_map(|(row, column)| format!("\x1b[{row};{column}H\n\x1b[H")),
         1 => (1..8).prop_map(|row| format!("\x1b[{row};1H\x1bM")),
@@ -744,7 +746,7 @@ fn anything() -> impl Strategy<Value = Vec<u8>> {
     prop_oneof![
         4 => sequence.prop_map(String::into_bytes),
         3 => "[a世🐀\u{301}\u{200d}é]{1,12}".prop_map(String::into_bytes),
-        1 => "\x1b[78DEHMc]|\x1b#8|[\r\n\t\x08]|\x1b\\[\\?(6|7)[hl]|\x1b\\[4[hl]"
+        1 => "\x1b[78DEHMc]|\x1b#8|\x1b[()][0AB]|[\x0e\x0f]|\x1b\\[\\?(47|1047|1048|1049)[hl]|[\r\n\t\x08]|\x1b\\[\\?(6|7)[hl]|\x1b\\[4[hl]"
             .prop_map(String::into_bytes),
         1 => vec(any::<u8>(), 1..8),
     ]
@@ -792,7 +794,7 @@ proptest! {
         let mut screen = Screen::new(size(columns, rows)).unwrap();
         let mut parser = Parser::new();
         for (parts, columns, rows) in steps {
-            parser.advance(&parts.concat(), |event| interpret(&mut screen, event));
+            parser.advance(&parts.concat(), |event| interpret(&mut screen, event, &mut Vec::new()));
             assert_consistent(&screen);
             screen.resize(size(columns, rows)).unwrap();
             assert_consistent(&screen);
