@@ -24,6 +24,7 @@ struct State {
     changed: bool,
     title: Option<String>,
     bell: bool,
+    blocks: bool,
     failed: Option<TerminalError>,
     exited: Option<ExitStatus>,
     /// A saída do programa chegou ao fim.
@@ -39,6 +40,8 @@ impl State {
             Some(TerminalEvent::Title(title))
         } else if std::mem::take(&mut self.bell) {
             Some(TerminalEvent::Bell)
+        } else if std::mem::take(&mut self.blocks) {
+            Some(TerminalEvent::Blocks)
         } else if std::mem::take(&mut self.changed) {
             Some(TerminalEvent::Changed)
         } else if let Some(err) = self.failed.take() {
@@ -67,6 +70,10 @@ impl Signals {
                 state.title = title;
             }
         });
+    }
+
+    pub fn blocks_changed(&self) {
+        self.update(|state| state.blocks = true);
     }
 
     pub fn output_ended(&self) {

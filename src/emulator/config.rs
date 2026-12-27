@@ -19,14 +19,19 @@ pub struct TerminalConfig {
     /// memória também tem limite, em
     /// [`Screen::HISTORY_CELL_LIMIT`](super::grid::Screen::HISTORY_CELL_LIMIT).
     pub history_lines: usize,
+    /// Guardar cada comando concluído como um [`Block`](super::Block), quando o
+    /// shell marca onde eles começam e terminam. Desligado, as marcas são
+    /// ignoradas.
+    pub capture_blocks: bool,
 }
 
 impl TerminalConfig {
-    /// Opções padrão, com 10 mil linhas de histórico.
+    /// Opções padrão, com 10 mil linhas de histórico e captura de blocos.
     pub const fn new(size: TerminalSize) -> Self {
         Self {
             size,
             history_lines: 10_000,
+            capture_blocks: true,
         }
     }
 }

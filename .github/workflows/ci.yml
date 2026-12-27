@@ -32,6 +32,12 @@ jobs:
         env:
           RUSTUP_TOOLCHAIN: stable
         run: ./.github/scripts/check-features.sh
+      - name: Integração com o Zsh
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends zsh
+          cargo +stable test --locked --features emulator --test emulator_zsh --jobs 5 -- --ignored
   # Versão mínima declarada em rust-version no Cargo.toml.
   msrv:
     runs-on: ubuntu-latest

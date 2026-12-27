@@ -16,6 +16,10 @@ pub enum TerminalEvent {
     /// O programa mudou o título, que pode ser vazio. O texto não é confiável:
     /// não o interprete nem o use para identificar o programa.
     Title(String),
+    /// Um comando terminou e virou um [`Block`](super::Block), ou os blocos foram
+    /// apagados. A lista está em
+    /// [`TerminalSession::blocks`](super::TerminalSession::blocks).
+    Blocks,
     /// O programa pediu a atenção do usuário.
     Bell,
     /// Falhou a leitura da saída ou o acompanhamento do programa.

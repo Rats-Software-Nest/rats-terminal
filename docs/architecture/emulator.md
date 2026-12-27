@@ -148,6 +148,38 @@ As garantias são estas:
 
 A entrada é aceita enquanto a fila está abaixo do limite, então uma colagem maior que ele cabe inteira em uma fila vazia. As respostas têm um limite menor para que um programa que só pergunta não impeça o usuário de digitar.
 
+(blocos)=
+## Blocos
+
+| Arquivo | Responsabilidade |
+| --- | --- |
+| `block.rs` | `Block`, `RunningCommand` e a lista da sessão, com os limites |
+| `session/marks.rs` | Leitura das marcas OSC 133 |
+| `grid/anchor.rs` | Pontos do texto que a tela acompanha |
+| `shell/zsh.rs`, `shell/*.zsh` | Integração com o Zsh |
+
+Há um só motor (D08). A grade não sabe o que é um bloco: ela só acompanha dois pontos, o começo do prompt e o da saída, enquanto o texto rola e é redistribuído. Quando o comando termina, a sessão copia o que está entre o ponto e o cursor. A cópia não depende mais da grade, então limpar, rolar ou mudar o tamanho da janela não a altera.
+
+| Marca | Efeito |
+| --- | --- |
+| `A` | Começo do prompt. Encerra, sem código de saída, um comando que ainda estivesse aberto |
+| `C` | Começo da saída. Aceita o comando em `cmdline_url`, a extensão do kitty |
+| `D` | Fim do comando, com o código de saída. Sem comando aberto, é ignorada |
+
+As outras marcas, e o `A` de uma linha de continuação (`k=s`), não têm efeito. O texto do comando nunca é lido da grade, onde ele se mistura com o prompt, sugestões e o que o usuário apagou.
+
+- As marcas são ignoradas enquanto a tela alternativa está em uso. O que apareceu nela não entra na saída do bloco.
+- `CSI 3 J` e `ESC c` apagam os blocos, como apagam o histórico. O `clear` faz isso, e o Ctrl+L não.
+- Se o começo da saída já saiu do histórico, o bloco guarda o resto e avisa em `is_truncated`.
+
+| Limite | Valor | Ao passar |
+| --- | --- | --- |
+| Blocos por sessão | 1000 (`Block::COUNT_LIMIT`) | Os mais antigos saem |
+| Células em todos os blocos | 2.000.000 (`Block::CELL_LIMIT`) | Os mais antigos saem, menos o último |
+| Texto do comando | 8192 caracteres | O resto é cortado |
+
+A integração usa `ZDOTDIR`. O `.zshenv` dela devolve o valor original, carrega o do usuário e registra as funções `precmd` e `preexec`. A marca `D` vai em `PROMPT_EOL_MARK`, porque o Zsh escreve o sinal de linha incompleta antes de chamar `precmd`, e ele pareceria parte da saída.
+
 ## Crescimento
 
 Os submódulos previstos entram junto com o marco que os implementa, sem arquivos vazios antecipados (MOD05). A API pública é definida nos mesmos marcos (MOD19).

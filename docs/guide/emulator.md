@@ -30,6 +30,7 @@ Espere pelos eventos em uma thread e acorde a interface a cada um:
 | `Changed` | Pedir um snapshot no próximo quadro |
 | `Title` | Mostrar o título, que é texto não confiável |
 | `Bell` | Chamar a atenção do usuário, se ele quiser |
+| `Blocks` | Ler de novo `TerminalSession::blocks`, porque um comando terminou ou a lista foi apagada |
 | `Exited` | Fechar a aba ou mostrar o resultado. A saída do programa já está na tela |
 | `Failed` | Mostrar o erro. Falhou a leitura da saída ou o acompanhamento do programa |
 
@@ -61,6 +62,39 @@ Nem `send` nem `write` esperam pelo programa. Se ele não lê e a fila enche, os
 ## Mudar o tamanho
 
 `TerminalSession::resize` muda a tela e avisa o programa. O texto da tela principal e do histórico é redistribuído na nova largura.
+
+## Separar os comandos
+
+Se o shell marca os comandos com OSC 133, a sessão guarda cada um deles em um `Block`, com o comando, a saída, a duração e o código de saída. A tela e o histórico continuam iguais, e a aplicação escolhe o que mostrar. Sem as marcas, tudo funciona, só que sem blocos.
+
+No Zsh, a biblioteca instala as marcas:
+
+```rust
+use rats_terminal::emulator::shell::ZshIntegration;
+
+let zsh = ZshIntegration::install("/home/ana/.local/share/rats/term/zsh")?;
+let mut command = Command::new("zsh");
+zsh.apply(&mut command);
+```
+
+O diretório é da aplicação. Use um em que outros usuários não possam escrever, porque o Zsh executa o que está nele. Os arquivos do usuário não mudam e são lidos normalmente.
+
+- `TerminalSession::blocks` devolve os comandos concluídos, do mais antigo ao mais recente. A lista é barata de copiar.
+- `Block::lines` traz a saída como o programa a escreveu, com estilos. `Block::rows` a divide na largura em que você vai desenhar.
+- `TerminalSnapshot::live_start` diz em que linha começa o que ainda não está em um bloco: o prompt atual e, durante um comando, também a saída dele. A contagem inclui o histórico. Para mostrar blocos, desenhe-os e depois a grade a partir dessa linha.
+- `TerminalSnapshot::running` descreve o comando em execução.
+- Durante um programa de tela cheia, como o vim, mostre a grade inteira. `Modes::alternate_screen` indica isso.
+
+Qualquer programa pode escrever essas marcas, então um bloco pode mostrar um comando que o usuário não digitou. Não o execute de novo sem confirmação.
+
+Os comandos e as saídas podem ter segredos. Eles ficam só na memória, até o limite, até o usuário limpar a tela com `clear` ou até a sessão ser descartada. Para não os guardar, use `TerminalConfig::capture_blocks = false`.
+
+Limites da integração com o Zsh:
+
+- Um comando que começa com espaço vira bloco sem o texto dele, se `HIST_IGNORE_SPACE` está ligado.
+- Só os primeiros 4096 bytes do comando são informados.
+- Um shell aberto dentro de outro, por `ssh`, `sudo` ou `zsh`, não é integrado. O que acontece nele fica no bloco do comando que o abriu.
+- Se `/etc/zsh/zshenv` define `ZDOTDIR`, a integração não é carregada.
 
 ## Encerrar
 

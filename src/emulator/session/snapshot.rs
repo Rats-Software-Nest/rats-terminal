@@ -1,6 +1,11 @@
 //! Cópia do que a aplicação precisa para desenhar.
 
-use crate::emulator::grid::{Cursor, Modes, Row};
+use std::sync::Arc;
+
+use crate::emulator::{
+    RunningCommand,
+    grid::{Cursor, Modes, Row},
+};
 
 /// Estado de uma sessão em um instante. Não muda depois de criado e não impede a
 /// sessão de avançar.
@@ -13,6 +18,8 @@ pub struct TerminalSnapshot {
     pub(super) title: String,
     pub(super) history_len: usize,
     pub(super) scroll_offset: usize,
+    pub(super) live_start: Option<usize>,
+    pub(super) running: Option<Arc<RunningCommand>>,
     pub(super) revision: u64,
 }
 
@@ -49,6 +56,21 @@ impl TerminalSnapshot {
     /// Quantas linhas a visão está acima do fim. Zero é a tela atual.
     pub const fn scroll_offset(&self) -> usize {
         self.scroll_offset
+    }
+
+    /// Linha em que começa o prompt mais recente, contada do começo do histórico.
+    ///
+    /// Dali em diante está o que ainda não virou um [`Block`](super::super::Block):
+    /// o prompt e o comando em execução, com a sua saída. A primeira linha visível
+    /// é a `history_len() - scroll_offset()`. `None` se o shell não marca os
+    /// comandos, se a captura está desligada ou na tela alternativa.
+    pub const fn live_start(&self) -> Option<usize> {
+        self.live_start
+    }
+
+    /// Comando em execução, se o shell avisou que começou.
+    pub fn running(&self) -> Option<&RunningCommand> {
+        self.running.as_deref()
     }
 
     /// Cresce a cada mudança. Dois snapshots da mesma sessão com o mesmo número

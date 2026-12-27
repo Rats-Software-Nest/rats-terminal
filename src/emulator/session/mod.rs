@@ -34,6 +34,7 @@
 //! ```
 
 mod lock;
+mod marks;
 mod model;
 #[cfg(target_os = "linux")]
 mod program;
@@ -59,10 +60,11 @@ use std::{
 use tracing::Span;
 
 use super::{
-    TerminalConfig, TerminalError, TerminalEvent, TerminalSize, diagnostics::SESSION, grid::Screen,
-    input::encode,
+    Block, TerminalConfig, TerminalError, TerminalEvent, TerminalSize, diagnostics::SESSION,
+    grid::Screen, input::encode,
 };
 use lock::FairMutex;
+pub(super) use marks::Mark;
 use model::{Effects, Model};
 #[cfg(target_os = "linux")]
 use program::Program;
@@ -186,6 +188,16 @@ impl TerminalSession {
         self.shared.model.lock().snapshot()
     }
 
+    /// Comandos concluídos, do mais antigo para o mais recente. A lista muda
+    /// quando chega [`TerminalEvent::Blocks`].
+    ///
+    /// Copiar a lista não copia o conteúdo. Os mais antigos saem ao passar de
+    /// [`Block::COUNT_LIMIT`] ou de [`Block::CELL_LIMIT`], e todos saem quando o
+    /// programa apaga o histórico, como faz o `clear`.
+    pub fn blocks(&self) -> Vec<Arc<Block>> {
+        self.shared.model.lock().blocks()
+    }
+
     /// Envia um evento do usuário, traduzido conforme os modos do programa por
     /// [`input::encode`](encode). Eventos que não são para ele são ignorados.
     pub fn send(&self, event: &rats_input::Event) -> Result<(), TerminalError> {
@@ -278,6 +290,9 @@ impl Shared {
         for chunk in bytes.chunks(CHUNK) {
             let mut effects = Effects::default();
             self.model.lock().advance(chunk, &mut effects);
+            if effects.blocks {
+                self.signals.blocks_changed();
+            }
             self.signals.changed(effects.title, effects.bell);
             if !effects.replies.is_empty() {
                 self.reply(&effects.replies);
