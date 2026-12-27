@@ -1,53 +1,82 @@
 # Uso do emulador
 
-O emulador está em desenvolvimento. Hoje ele roda programas em um pseudoterminal, mantém a tela que eles desenham, responde ao que eles perguntam e traduz teclado e mouse. Ainda faltam o histórico, os títulos, os links e as sessões, que vão reunir essas partes. Os programas só rodam no Linux. O emulador exige a feature `emulator`:
+O emulador roda programas em sessões independentes. Cada uma mantém a tela e o histórico, avisa sobre mudanças e recebe a entrada do usuário. Os programas só rodam no Linux. Ele não desenha nada: isso cabe à aplicação. O emulador exige a feature `emulator`:
 
 ```toml
 rats-terminal = { git = "https://github.com/Rats-Software-Nest/rats-terminal", rev = "<commit>", default-features = false, features = ["emulator"] }
 ```
 
-Os exemplos completos estão na documentação dos módulos `pty`, `vt`, `grid` e `input`, no Rustdoc.
+## Abrir uma sessão
 
-## Iniciar um programa
+```rust
+use rats_terminal::emulator::{TerminalConfig, TerminalEvent, TerminalSession, TerminalSize};
+use std::process::Command;
 
-`Pty::open` recebe o tamanho e devolve as duas pontas. Entregue a segunda a `Process::spawn` com um `std::process::Command`. O comando pode ser um shell ou qualquer outro programa.
+let size = TerminalSize::new(80, 24).expect("tamanho não vazio");
+let mut session = TerminalSession::spawn(Command::new("bash"), TerminalConfig::new(size))?;
+let events = session.take_events().expect("primeira chamada");
+```
 
-Defina `TERM` no comando. Use `xterm-256color`: vim, less, nano, htop e tmux funcionam com ele. O valor descreve o xterm inteiro, então um programa pode usar algo que ainda não existe aqui, e isso é ignorado.
+O comando pode ser um shell ou qualquer outro programa. Sem `TERM` definido nele, a sessão usa `xterm-256color` e `COLORTERM=truecolor`. vim, less, nano, htop e tmux funcionam assim. O valor descreve o xterm inteiro, então um programa pode usar algo que ainda não existe aqui, e isso é ignorado.
 
-## Ler e escrever
+`TerminalConfig::history_lines` define quantas linhas ficam guardadas. O padrão é 10 mil.
 
-Use uma thread para ler e outra para escrever. Quando o programa não lê, a escrita espera em vez de descartar bytes. Se a mesma thread fizer as duas coisas, ela pode ficar presa com um programa que espera a leitura da saída.
+## Acompanhar as mudanças
 
-A leitura termina quando nenhum processo tem mais o terminal aberto. Isso pode acontecer bem depois do fim do programa, se ele deixou algo em segundo plano. Observe o fim com `Process::wait_timeout` e chame `Pty::close` quando não quiser esperar o resto.
+Espere pelos eventos em uma thread e acorde a interface a cada um:
 
-## Separar texto e sequências
+| Evento | O que fazer |
+| --- | --- |
+| `Changed` | Pedir um snapshot no próximo quadro |
+| `Title` | Mostrar o título, que é texto não confiável |
+| `Bell` | Chamar a atenção do usuário, se ele quiser |
+| `Exited` | Fechar a aba ou mostrar o resultado. A saída do programa já está na tela |
+| `Failed` | Mostrar o erro. Falhou a leitura da saída ou o acompanhamento do programa |
 
-`vt::Parser::advance` recebe os bytes lidos, em partes de qualquer tamanho, e chama uma função para cada evento: texto, controle ou sequência ESC, CSI, OSC e DCS. Use um parser por terminal, porque ele guarda o que ficou incompleto entre as chamadas.
+Os avisos são reunidos, então não é preciso acompanhar o ritmo do programa. A espera termina com erro quando não haverá outros eventos.
 
-Trate o conteúdo como não confiável. Um OSC pode trazer um título, um link ou um pedido de clipboard, e o parser não julga nenhum deles. `Parser::discarded` informa quantas sequências foram descartadas e quantos trechos de UTF-8 eram inválidos.
+## Desenhar
 
-## Manter a tela
-
-`grid::Screen` guarda células, estilos e cursor. Passe a ela cada evento do parser com `vt::interpret`. A função acrescenta a um `Vec<u8>` as respostas às perguntas do programa, que você escreve no `PtyWriter`. Sem elas, alguns programas esperam ou desligam recursos. Depois, leia `rows` e `cursor` para desenhar. Ela não precisa de pseudoterminal: qualquer origem de bytes serve.
+`TerminalSession::snapshot` copia o que está visível. A cópia não muda, e `revision` diz se há algo novo desde a anterior.
 
 - As cores são as que o programa pediu. Inversão, texto oculto e texto esmaecido cabem a quem desenha.
 - Um caractere largo ocupa duas células. A segunda é `CellWidth::Spacer` e não deve ser desenhada.
 - `Modes::reverse_video` pede a troca das cores padrão na tela inteira.
 - `Row::is_wrapped` indica que a linha continua na seguinte, o que permite copiar o texto sem quebras falsas.
+- `cursor` é `None` quando a visão está no histórico, longe dele.
 
-Ao mudar o tamanho, chame `Pty::resize` e `Screen::resize`. As linhas longas são cortadas, sem redistribuir o texto.
+`scroll` move a visão: positivo sobe, negativo desce. Enquanto o usuário lê o histórico, a saída nova não tira as linhas do lugar. Chame `scroll_to_end` quando ele voltar a digitar, se quiser esse comportamento.
 
 ## Enviar a entrada
 
-`input::encode` traduz um evento do rats-input nos bytes que o programa espera, conforme `Screen::modes`. `None` significa que o evento não é para o programa.
+`TerminalSession::send` recebe um evento do rats-input e o traduz conforme os modos do programa.
 
 - O texto vem de `Event::Text`. Uma tecla com caractere só produz bytes com Control ou Alt, então passe os dois tipos de evento.
 - Atalhos da aplicação devem ser tratados antes. Só as combinações com Super já ficam de fora.
 - As coordenadas do mouse são células da tela emulada, a partir de zero.
-- Uma colagem perde os caracteres de controle, exceto tabulação e quebras de linha. Se quiser confirmar colagens de várias linhas, faça isso antes de chamar a função.
+- Uma colagem perde os caracteres de controle, exceto tabulação e quebras de linha. Se quiser confirmar colagens de várias linhas, faça isso antes.
+
+Nem `send` nem `write` esperam pelo programa. Se ele não lê e a fila enche, os dois falham com `InputFull` sem enviar nada, e você decide se avisa o usuário ou tenta de novo.
+
+## Mudar o tamanho
+
+`TerminalSession::resize` muda a tela e avisa o programa. O texto da tela principal e do histórico é redistribuído na nova largura.
 
 ## Encerrar
 
-`Process::terminate` envia `SIGHUP`, espera o prazo e usa `SIGKILL` se for preciso. Descartar o `Process` vai direto ao `SIGKILL`. As duas formas recolhem o programa.
+`TerminalSession::terminate` envia `SIGHUP`, espera o prazo e usa `SIGKILL` se for preciso. Ela bloqueia, então chame-a fora da thread da interface. Descartar a sessão vai direto ao `SIGKILL` e libera tudo.
 
 Como em outros terminais, tarefas iniciadas com `nohup` por um shell interativo continuam ativas.
+
+## Sem pseudoterminal
+
+`TerminalSession::detached` cria uma sessão sem programa, para uma conexão remota, uma gravação ou um teste. Funciona em qualquer sistema. Entregue a saída a `Transport::output` com `feed`, e leve ao outro lado o que `Transport::input` devolver. Descarte `output` quando a saída acabar.
+
+## Usar as partes sozinhas
+
+Os módulos `pty`, `process`, `vt`, `grid` e `input` são públicos, e cada um tem um exemplo no Rustdoc. Prefira a sessão: ela já cuida dos pontos abaixo.
+
+- Leitura e escrita do `Pty` bloqueiam. Se a mesma thread fizer as duas, ela pode ficar presa com um programa que espera a leitura da saída.
+- A leitura só termina quando nenhum processo tem mais o terminal aberto. Isso pode acontecer bem depois do fim do programa.
+- `vt::interpret` devolve respostas que precisam ser escritas no pseudoterminal, na ordem.
+- O conteúdo dos eventos do parser não é confiável. Um OSC pode trazer um título, um link ou um pedido de clipboard.

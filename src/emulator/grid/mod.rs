@@ -1,6 +1,6 @@
 //! Tela do terminal: células, estilos, cursor, modos e as operações sobre eles.
 //!
-//! [`Screen`] guarda só o que está visível. Quem a altera é
+//! [`Screen`] guarda o que está visível e, se pedido, um histórico limitado. Quem a altera é
 //! [`vt::interpret`](super::vt::interpret), a partir dos eventos do parser. A
 //! grade não conhece sequências de escape nem o pseudoterminal.
 //!
@@ -24,8 +24,10 @@ mod cell;
 mod charset;
 mod cursor;
 mod modes;
+mod reflow;
 mod row;
 mod screen;
+mod scrollback;
 mod style;
 
 pub use cell::{Cell, CellWidth};
@@ -33,6 +35,7 @@ pub(super) use charset::Charset;
 pub use cursor::{Cursor, CursorShape};
 pub use modes::{Modes, MouseTracking};
 pub use row::Row;
+use row::Wrap;
 pub use screen::Screen;
 pub(super) use screen::{Direction, Extent};
 pub use style::{Color, Style, Underline};

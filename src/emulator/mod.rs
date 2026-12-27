@@ -1,24 +1,32 @@
 //! Núcleo de emulação de terminal, em desenvolvimento.
 //!
-//! Hoje oferece cinco partes: [`pty`] abre o pseudoterminal, [`process`]
-//! inicia, acompanha e encerra o programa, [`vt`] interpreta os bytes que ele
-//! escreve, [`grid`] guarda a tela resultante, e [`input`] traduz o que o usuário
-//! digita. Histórico e sessões entram em submódulos próprios, cada um no marco que o implementa. Até as sessões
-//! existirem, esta API pode mudar.
+//! [`TerminalSession`] é o ponto de entrada: roda um programa, mantém a tela e o
+//! histórico, avisa sobre mudanças e recebe a entrada do usuário. O módulo
+//! [`session`] tem um exemplo.
+//!
+//! As partes também podem ser usadas sozinhas: [`pty`] abre o pseudoterminal,
+//! [`process`] inicia, acompanha e encerra o programa, [`vt`] interpreta os bytes
+//! que ele escreve, [`grid`] guarda a tela resultante, e [`input`] traduz o que o
+//! usuário digita.
 //!
 //! O núcleo não depende do módulo `host`, do Ratatui, do Crossterm nem do
-//! rats-runtime, e não desenha nada. `pty` e `process` existem só no Linux.
+//! rats-runtime, e não desenha nada. `pty`, `process` e
+//! [`TerminalSession::spawn`] existem só no Linux.
 
 mod config;
 mod diagnostics;
 mod error;
+mod event;
 pub mod grid;
 pub mod input;
 #[cfg(target_os = "linux")]
 pub mod process;
 #[cfg(target_os = "linux")]
 pub mod pty;
+pub mod session;
 pub mod vt;
 
-pub use config::TerminalSize;
+pub use config::{TerminalConfig, TerminalSize};
 pub use error::TerminalError;
+pub use event::TerminalEvent;
+pub use session::{TerminalSession, TerminalSnapshot};

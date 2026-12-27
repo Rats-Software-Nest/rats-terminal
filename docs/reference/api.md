@@ -17,12 +17,33 @@ A normalização reduz maiúsculas ASCII para minúsculas, mantém a caixa de Un
 (emulador)=
 ## Emulador
 
-Exige a feature `emulator`. Os itens ficam em `rats_terminal::emulator` e podem mudar até as sessões existirem. `pty` e `process` só existem no Linux.
+Exige a feature `emulator`. Os itens ficam em `rats_terminal::emulator`. `TerminalSession::spawn`, `pty` e `process` só existem no Linux. Novos eventos, erros e opções podem ser acrescentados sem quebrar quem já usa a API.
+
+### Sessões
+
+| Item | Contrato |
+| --- | --- |
+| `TerminalSession::spawn` | Inicia um `std::process::Command` em um pseudoterminal. |
+| `TerminalSession::detached` | Cria uma sessão sem programa e devolve também o `Transport`. |
+| `TerminalSession::take_events` | Entrega o receptor `TerminalEvents`, uma só vez. |
+| `TerminalSession::snapshot` | Copia o que está visível em um `TerminalSnapshot`. |
+| `TerminalSession::send`, `write` | Enviam um evento do rats-input ou bytes. Não esperam pelo programa. |
+| `TerminalSession::resize` | Muda a tela e o pseudoterminal juntos. |
+| `TerminalSession::scroll`, `scroll_to_end` | Movem a visão pelo histórico. |
+| `TerminalSession::terminate` | Encerra o programa, com prazo, e devolve o resultado. |
+| `TerminalSession::id`, `process_id` | Número da sessão, usado nos logs, e PID do programa. |
+| `TerminalConfig` | Tamanho inicial e linhas de histórico. |
+| `TerminalEvent` | `Changed`, `Title`, `Bell`, `Failed` e `Exited`. |
+| `session::TerminalEvents` | Recebe eventos com espera, com prazo, sem espera ou como iterador. |
+| `TerminalSnapshot` | Linhas, cursor, modos, título, posição da visão e revisão. |
+| `session::Transport` | `ProgramOutput`, que recebe a saída, e `ProgramInput`, que entrega a entrada. |
+
+### Partes
 
 | Item | Contrato |
 | --- | --- |
 | `TerminalSize` | Colunas e linhas maiores que zero e, quando conhecida, a dimensão em pixels. |
-| `TerminalError` | `Pty` ou `Process`, com o `io::Error` original em `source`, ou `ScreenTooLarge`. |
+| `TerminalError` | `Pty`, `Process` ou `Thread`, com o `io::Error` original em `source`, ou `ScreenTooLarge`, `InputFull` ou `Closed`. |
 | `pty::Pty` | Abre o pseudoterminal, redimensiona e fecha. |
 | `pty::PtyPeer` | Ponta do programa, consumida por `Process::spawn`. |
 | `pty::PtyReader` | Saída do programa, por `std::io::Read`. Existe um por pseudoterminal. |
@@ -33,7 +54,7 @@ Exige a feature `emulator`. Os itens ficam em `rats_terminal::emulator` e podem 
 | `vt::Sequence`, `vt::Params` | Cabeçalho de uma sequência e seus parâmetros. |
 | `vt::Discarded` | Contagem de sequências descartadas e de UTF-8 inválido. |
 | `vt::interpret` | Aplica um evento a uma tela e acrescenta as respostas ao programa. |
-| `grid::Screen` | Linhas, cursor, modos e mudança de tamanho. Só `vt::interpret` altera o conteúdo. |
+| `grid::Screen` | Linhas, histórico, cursor, modos e mudança de tamanho. Só `vt::interpret` altera o conteúdo. |
 | `grid::Row`, `grid::Cell`, `grid::CellWidth` | Linha, continuação, caractere, marcas de largura zero e largura. |
 | `grid::Style`, `grid::Color`, `grid::Underline` | Cores e atributos pedidos pelo programa. |
 | `grid::Cursor`, `grid::CursorShape` | Linha, coluna, visibilidade, forma e piscar. |

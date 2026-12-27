@@ -1,0 +1,141 @@
+//! Estado de uma sessão, alterado sempre sob a mesma trava.
+
+use super::TerminalSnapshot;
+use crate::emulator::{
+    TerminalConfig, TerminalError, TerminalSize,
+    grid::{Cursor, Row, Screen},
+    vt::{Event, Parser, interpret},
+};
+
+/// Caracteres guardados de um título. O resto é cortado.
+const TITLE_LIMIT: usize = 1024;
+
+pub(super) struct Model {
+    parser: Parser,
+    screen: Screen,
+    title: String,
+    /// Linhas entre o fim e a visão.
+    offset: usize,
+    revision: u64,
+}
+
+/// O que um trecho da saída pediu além de mudar a tela.
+#[derive(Default)]
+pub(super) struct Effects {
+    pub replies: Vec<u8>,
+    pub title: Option<String>,
+    pub bell: bool,
+}
+
+impl Model {
+    pub fn new(config: TerminalConfig) -> Result<Self, TerminalError> {
+        Ok(Self {
+            parser: Parser::new(),
+            screen: Screen::with_history(config.size, config.history_lines)?,
+            title: String::new(),
+            offset: 0,
+            revision: 0,
+        })
+    }
+
+    pub const fn screen(&self) -> &Screen {
+        &self.screen
+    }
+
+    pub fn advance(&mut self, bytes: &[u8], effects: &mut Effects) {
+        let received = self.screen.history_received();
+        let screen = &mut self.screen;
+        self.parser.advance(bytes, |event| match event {
+            Event::Control(0x07) => effects.bell = true,
+            Event::Osc(data) => {
+                if let Some(text) = title(data) {
+                    effects.title = Some(text);
+                }
+            }
+            event => interpret(screen, event, &mut effects.replies),
+        });
+        if let Some(title) = &effects.title {
+            self.title.clone_from(title);
+        }
+        if self.offset > 0 {
+            // Quem está lendo o histórico continua vendo as mesmas linhas.
+            let added = self.screen.history_received() - received;
+            self.offset = self
+                .offset
+                .saturating_add(usize::try_from(added).unwrap_or(usize::MAX));
+        }
+        self.changed();
+    }
+
+    pub fn resize(&mut self, size: TerminalSize) -> Result<(), TerminalError> {
+        self.screen.resize(size)?;
+        self.changed();
+        Ok(())
+    }
+
+    /// Move a visão. Positivo sobe para o histórico. Devolve se ela mudou.
+    pub fn scroll(&mut self, lines: isize) -> bool {
+        let previous = self.offset;
+        if !self.screen.modes().alternate_screen {
+            self.offset = previous.saturating_add_signed(lines);
+        }
+        self.changed_from(previous)
+    }
+
+    pub fn scroll_to_end(&mut self) -> bool {
+        let previous = std::mem::take(&mut self.offset);
+        self.changed_from(previous)
+    }
+
+    fn changed_from(&mut self, previous: usize) -> bool {
+        self.offset = self.offset.min(self.screen.history().len());
+        let changed = self.offset != previous;
+        self.revision += u64::from(changed);
+        changed
+    }
+
+    fn changed(&mut self) {
+        self.offset = self.offset.min(self.screen.history().len());
+        self.revision += 1;
+    }
+
+    pub fn snapshot(&self) -> TerminalSnapshot {
+        let screen = &self.screen;
+        let height = screen.rows().len();
+        // A tela alternativa não tem histórico, mas a visão da principal é
+        // mantida para a volta.
+        let (history_len, offset) = if screen.modes().alternate_screen {
+            (0, 0)
+        } else {
+            (screen.history().len(), self.offset)
+        };
+        let above = screen.history().skip(history_len - offset).take(height);
+        let rows: Vec<Row> = above
+            .map(|row| row.widened(screen.columns()))
+            .chain(screen.rows().iter().cloned())
+            .take(height)
+            .collect();
+        let cursor = screen.cursor();
+        TerminalSnapshot {
+            rows,
+            columns: screen.columns(),
+            cursor: (cursor.row + offset < height).then(|| Cursor {
+                row: cursor.row + offset,
+                ..cursor
+            }),
+            modes: *screen.modes(),
+            title: self.title.clone(),
+            history_len,
+            scroll_offset: offset,
+            revision: self.revision,
+        }
+    }
+}
+
+/// Título pedido por OSC 0 ou 2, sem caracteres de controle.
+fn title(data: &[u8]) -> Option<String> {
+    let text = data.strip_prefix(b"0;").or(data.strip_prefix(b"2;"))?;
+    let text = String::from_utf8_lossy(text);
+    let visible = text.chars().filter(|ch| !ch.is_control());
+    Some(visible.take(TITLE_LIMIT).collect())
+}

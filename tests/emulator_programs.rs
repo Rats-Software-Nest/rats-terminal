@@ -1,103 +1,65 @@
-//! Programas reais em um pseudoterminal, com a tela, as respostas e a entrada do
-//! emulador trabalhando juntas.
+//! Programas reais em uma sessão, comandados pela entrada do usuário.
 #![cfg(target_os = "linux")]
 
 use std::{
-    io::{Read, Write},
     process::Command,
-    sync::mpsc::{self, Receiver},
-    thread,
     time::{Duration, Instant},
 };
 
 use rats_input::{Chord, Event, Key, KeyState, Modifiers};
 use rats_terminal::emulator::{
-    TerminalSize,
-    grid::Screen,
-    input::encode,
-    process::Process,
-    pty::{Pty, PtyWriter},
-    vt::{Parser, interpret},
+    TerminalConfig, TerminalEvent, TerminalSession, TerminalSize, TerminalSnapshot,
+    session::TerminalEvents,
 };
 
 const TIMEOUT: Duration = Duration::from_secs(10);
 
 struct Terminal {
-    pty: Pty,
-    process: Process,
-    writer: PtyWriter,
-    output: Receiver<Vec<u8>>,
-    parser: Parser,
-    screen: Screen,
+    session: TerminalSession,
+    events: TerminalEvents,
 }
 
 impl Terminal {
     fn start(program: &str, args: &[&str]) -> Self {
         let size = TerminalSize::new(60, 16).unwrap();
-        let (mut pty, peer) = Pty::open(size).unwrap();
         let mut command = Command::new(program);
         command
             .args(args)
-            .env("TERM", "xterm-256color")
             .env("LANG", "C.UTF-8")
             .env_remove("LESS")
             .env_remove("TMUX");
-        let process = Process::spawn(command, peer).unwrap();
-        let mut reader = pty.take_reader().unwrap();
-        let (send, output) = mpsc::channel();
-        thread::spawn(move || {
-            let mut buffer = [0; 4096];
-            while let Ok(count) = reader.read(&mut buffer) {
-                if count == 0 || send.send(buffer[..count].to_vec()).is_err() {
-                    break;
-                }
-            }
-        });
-        Self {
-            writer: pty.writer(),
-            pty,
-            process,
-            output,
-            parser: Parser::new(),
-            screen: Screen::new(size).unwrap(),
-        }
-    }
-
-    fn apply(&mut self, bytes: &[u8]) {
-        let mut replies = Vec::new();
-        self.parser.advance(bytes, |event| {
-            interpret(&mut self.screen, event, &mut replies);
-        });
-        // O programa pode ter terminado antes de ler a resposta.
-        let _ = self.writer.write_all(&replies);
+        let mut session = TerminalSession::spawn(command, TerminalConfig::new(size)).unwrap();
+        let events = session.take_events().unwrap();
+        Self { session, events }
     }
 
     fn text(&self) -> String {
-        let lines: Vec<_> = self.screen.rows().iter().map(|row| row.text()).collect();
-        lines.join("\n")
+        text(&self.session.snapshot())
     }
 
-    /// Atualiza a tela até a condição valer.
+    /// Espera até a condição valer.
     #[track_caller]
-    fn wait(&mut self, what: &str, done: impl Fn(&Screen, &str) -> bool) {
+    fn wait(&self, what: &str, done: impl Fn(&TerminalSnapshot, &str) -> bool) {
         let deadline = Instant::now() + TIMEOUT;
-        while !done(&self.screen, &self.text()) {
+        loop {
+            let snapshot = self.session.snapshot();
+            if done(&snapshot, &text(&snapshot)) {
+                return;
+            }
             let left = deadline.saturating_duration_since(Instant::now());
-            match self.output.recv_timeout(left) {
-                Ok(bytes) => self.apply(&bytes),
-                Err(err) => panic!("{what}: {err}\n{}", self.text()),
+            if let Err(err) = self.events.recv_timeout(left) {
+                panic!("{what}: {err}\n{}", self.text());
             }
         }
     }
 
     #[track_caller]
-    fn expect(&mut self, text: &str) {
+    fn expect(&self, text: &str) {
         self.wait(text, |_, screen| screen.contains(text));
     }
 
     fn send(&self, event: &Event) {
-        let bytes = encode(event, self.screen.modes()).unwrap();
-        self.pty.writer().write_all(&bytes).unwrap();
+        self.session.send(event).unwrap();
     }
 
     fn type_text(&self, text: &str) {
@@ -113,17 +75,24 @@ impl Terminal {
     }
 
     #[track_caller]
-    fn finish(mut self) {
-        while let Ok(bytes) = self.output.recv_timeout(TIMEOUT) {
-            self.apply(&bytes);
+    fn finish(self) {
+        let deadline = Instant::now() + TIMEOUT;
+        loop {
+            let left = deadline.saturating_duration_since(Instant::now());
+            match self.events.recv_timeout(left) {
+                Ok(TerminalEvent::Exited(status)) => {
+                    return assert!(status.success(), "{status:?}\n{}", self.text());
+                }
+                Ok(_) => {}
+                Err(err) => panic!("fim: {err}\n{}", self.text()),
+            }
         }
-        let status = self.process.wait_timeout(TIMEOUT).unwrap();
-        assert!(
-            status.is_some_and(|status| status.success()),
-            "{status:?}\n{}",
-            self.text()
-        );
     }
+}
+
+fn text(snapshot: &TerminalSnapshot) -> String {
+    let lines: Vec<_> = snapshot.rows().iter().map(|row| row.text()).collect();
+    lines.join("\n")
 }
 
 const CONTROL: Modifiers = Modifiers {
@@ -138,14 +107,14 @@ fn a_program_reads_the_replies() {
     let script = r#"stty raw -echo
         printf 'abc\033[6n'; reply=$(dd bs=1 count=6 2>/dev/null)
         stty sane; printf '\r\n%s\n' "$reply" | tr '\033' '^'"#;
-    let mut terminal = Terminal::start("/bin/sh", &["-c", script]);
+    let terminal = Terminal::start("/bin/sh", &["-c", script]);
     terminal.expect("^[1;4R");
     terminal.finish();
 }
 
 #[test]
 fn a_shell_runs_what_is_typed_and_pasted() {
-    let mut terminal = Terminal::start("/bin/sh", &["-c", "cat; echo fim"]);
+    let terminal = Terminal::start("/bin/sh", &["-c", "cat; echo fim"]);
     terminal.type_text("olá");
     terminal.press(Key::Enter);
     terminal.wait("eco e saída", |_, text| text.matches("olá").count() == 2);
@@ -160,9 +129,9 @@ fn a_shell_runs_what_is_typed_and_pasted() {
 fn the_main_screen_returns_after_a_full_screen_program() {
     let script = r#"echo antes; printf '\033[?1049h\033[2J\033[Hcheia'; read -r line
         printf '\033[?1049l'; echo depois"#;
-    let mut terminal = Terminal::start("/bin/sh", &["-c", script]);
+    let terminal = Terminal::start("/bin/sh", &["-c", script]);
     terminal.expect("cheia");
-    assert!(terminal.screen.modes().alternate_screen);
+    assert!(terminal.session.snapshot().modes().alternate_screen);
     assert!(!terminal.text().contains("antes"));
     terminal.press(Key::Enter);
     terminal.expect("antes\ndepois");
@@ -173,9 +142,30 @@ fn the_main_screen_returns_after_a_full_screen_program() {
 // `cargo test --features emulator --test emulator_programs -- --ignored`
 
 #[test]
+#[ignore = "exige bash"]
+fn a_shell_prompt_survives_resizing() {
+    let terminal = Terminal::start("bash", &["--norc", "--noprofile"]);
+    let resize = |columns, rows| {
+        let size = TerminalSize::new(columns, rows).unwrap();
+        terminal.session.resize(size).unwrap();
+    };
+    terminal.type_text("PS1='pronto> '; seq 30; printf '%s\\n' {a..z}{0..3} | paste -sd ' '");
+    terminal.press(Key::Enter);
+    terminal.wait("comando", |_, text| text.ends_with("z3\npronto>"));
+    let before = terminal.text();
+    resize(25, 9);
+    terminal.wait("tela menor", |_, text| text.ends_with("z3\npronto>"));
+    resize(60, 16);
+    terminal.wait("tela original", |_, text| text == before);
+    terminal.type_text("exit");
+    terminal.press(Key::Enter);
+    terminal.finish();
+}
+
+#[test]
 #[ignore = "exige vim"]
 fn vim_edits_a_file() {
-    let mut terminal = Terminal::start("vim", &["-u", "NONE", "-N", "-c", "set mouse=a", "-n"]);
+    let terminal = Terminal::start("vim", &["-u", "NONE", "-N", "-c", "set mouse=a", "-n"]);
     terminal.expect("~");
     terminal.type_text("i");
     terminal.expect("-- INSERT --");
@@ -195,7 +185,7 @@ fn vim_edits_a_file() {
 #[test]
 #[ignore = "exige less"]
 fn less_pages_with_the_keys_and_the_wheel() {
-    let mut terminal = Terminal::start("/bin/sh", &["-c", "seq 100 | less"]);
+    let terminal = Terminal::start("/bin/sh", &["-c", "seq 100 | less"]);
     terminal.expect("15\n:");
     terminal.press(Key::PageDown);
     terminal.expect("30\n:");
@@ -217,7 +207,7 @@ fn less_pages_with_the_keys_and_the_wheel() {
 #[test]
 #[ignore = "exige nano"]
 fn nano_draws_its_interface() {
-    let mut terminal = Terminal::start("nano", &["-I"]);
+    let terminal = Terminal::start("nano", &["-I"]);
     terminal.expect("GNU nano");
     terminal.type_text("texto");
     terminal.expect("texto");
@@ -230,7 +220,7 @@ fn nano_draws_its_interface() {
 #[test]
 #[ignore = "exige htop"]
 fn htop_draws_and_quits() {
-    let mut terminal = Terminal::start("htop", &[]);
+    let terminal = Terminal::start("htop", &[]);
     terminal.expect("PID");
     terminal.expect("Load average");
     terminal.press(Key::Function(10));
@@ -242,9 +232,12 @@ fn htop_draws_and_quits() {
 fn tmux_splits_with_line_characters() {
     let socket = format!("rats-terminal-{}", std::process::id());
     let args = ["-L", &socket, "-f", "/dev/null", "new-session", "sh"];
-    let mut terminal = Terminal::start("tmux", &args);
+    let terminal = Terminal::start("tmux", &args);
     terminal.expect("[0] 0:");
     terminal.press_with(Key::Char('b'), CONTROL);
+    // Teclas a menos de um milissegundo são uma colagem para o tmux
+    // (`assume-paste-time`), e o prefixo não vale nela.
+    std::thread::sleep(Duration::from_millis(20));
     terminal.type_text("%");
     terminal.expect("│");
     terminal.type_text("exit");

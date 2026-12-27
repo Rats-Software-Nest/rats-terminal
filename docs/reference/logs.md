@@ -16,6 +16,10 @@ Não direcione os logs para o stdout nem para o stderr do mesmo terminal enquant
 | `host.restoration.failed` | ERROR | `rats_terminal::host::restoration` | A última tentativa falhou e o terminal pode ter ficado alterado |
 | `host.runtime.stopped` | DEBUG | `rats_terminal::host` | `run` terminou normalmente |
 | `host.runtime.failed` | ERROR | `rats_terminal::host` | `run` parou por erro de terminal. `stage` é `draw` ou `poll` |
+| `emulator.session.opened` | DEBUG | `rats_terminal::emulator::session` | Sessão criada, com ou sem programa |
+| `emulator.session.read_failed` | ERROR | `rats_terminal::emulator::session` | A leitura da saída falhou. A aplicação também recebe `TerminalEvent::Failed` |
+| `emulator.session.replies_dropped` | WARN | `rats_terminal::emulator::session` | O programa não lê a entrada, e as respostas a ele passaram do limite. Um aviso por sessão |
+| `emulator.session.closed` | DEBUG | `rats_terminal::emulator::session` | Sessão descartada, com as threads encerradas |
 | `emulator.pty.opened` | DEBUG | `rats_terminal::emulator::pty` | Pseudoterminal aberto |
 | `emulator.pty.open_failed` | ERROR | `rats_terminal::emulator::pty` | Falha ao abrir ou configurar |
 | `emulator.pty.closed` | DEBUG | `rats_terminal::emulator::pty` | Descritores liberados, com os totais do canal |
@@ -28,13 +32,15 @@ Não direcione os logs para o stdout nem para o stderr do mesmo terminal enquant
 
 `run` abre o span `host.run`, de nível INFO, com o `session_id`. Os eventos que a aplicação emitir na mesma thread durante o ciclo ficam dentro dele.
 
+Cada sessão emulada tem o span `emulator.session`, de nível INFO, com o seu `session_id`. As threads dela trabalham dentro desse span, o que associa os eventos de PTY, processo e parser à sessão certa.
+
 ## Campos
 
 | Campo | Conteúdo |
 | --- | --- |
 | `event` | Identificador estável da tabela acima |
 | `component` | `session`, `restoration`, `runtime`, `pty`, `process` ou `vt` |
-| `session_id` | Número da tentativa de abertura, único no processo |
+| `session_id` | Número da sessão, único no processo. O host e o emulador contam separadamente. No emulador, é o de `TerminalSession::id` |
 | `duration_ms` | Duração em milissegundos |
 | `stage`, `reason` | Etapa da falha ou motivo do encerramento |
 | `error_kind` | `std::io::ErrorKind` |
@@ -50,6 +56,6 @@ O texto de `message` é para leitura humana e pode mudar. Filtre por `event`.
 
 ## Privacidade e volume
 
-Nenhum nível registra teclas, texto digitado, colado ou copiado, posição do mouse, conteúdo da tela, bytes do pseudoterminal, programa, argumentos, ambiente, valor de `COLORTERM` ou a mensagem dos erros. O erro completo continua sendo devolvido a quem chamou a função.
+Nenhum nível registra teclas, texto digitado, colado ou copiado, posição do mouse, conteúdo da tela ou do histórico, título, bytes do pseudoterminal, programa, argumentos, ambiente, valor de `COLORTERM` ou a mensagem dos erros. O erro completo continua sendo devolvido a quem chamou a função.
 
 A quantidade de eventos por sessão é fixa. No emulador, leituras, escritas e redimensionamentos só aparecem nos totais. O parser avisa uma vez sobre limites, porque quem controla a frequência é o programa, e a contagem completa fica em `Parser::discarded`. `run` soma as entradas e registra só o total no fim. `poll`, `normalize` e `truecolor` não registram nada, e quem os usa diretamente recebe o erro pela API.

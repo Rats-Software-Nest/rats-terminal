@@ -404,18 +404,19 @@ fn ignores_what_it_does_not_represent() {
 #[test]
 fn resizes_around_the_cursor() {
     let mut screen = run(6, 4, "aaaaaa\r\nbbbbbb\r\n世世世\x1b[2;3H");
-    // Primeiro saem as linhas abaixo do cursor.
-    screen.resize(size(5, 3)).unwrap();
-    assert_eq!(lines(&screen), ["aaaaa", "bbbbb", "世世"]);
-    screen.resize(size(5, 2)).unwrap();
-    assert_eq!(lines(&screen), ["aaaaa", "bbbbb"]);
-    assert_eq!(position(&screen), (1, 2));
-    // Depois, as do começo.
-    screen.resize(size(2, 1)).unwrap();
-    assert_eq!(lines(&screen), ["bb"]);
-    assert_eq!(position(&screen), (0, 1));
+    // Primeiro sai o espaço livre do fim.
+    screen.resize(size(6, 3)).unwrap();
+    assert_eq!(lines(&screen), ["aaaaaa", "bbbbbb", "世世世"]);
+    // Depois, as linhas do começo, até a do cursor.
+    screen.resize(size(6, 2)).unwrap();
+    assert_eq!(lines(&screen), ["bbbbbb", "世世世"]);
+    assert_eq!(position(&screen), (0, 2));
+    // Por fim, as que estão abaixo dele.
+    screen.resize(size(6, 1)).unwrap();
+    assert_eq!(lines(&screen), ["bbbbbb"]);
     screen.resize(size(20, 2)).unwrap();
-    assert_eq!(lines(&screen), ["bb", ""]);
+    assert_eq!(lines(&screen), ["bbbbbb", ""]);
+    assert_eq!(position(&screen), (0, 2));
     feed(&mut screen, b"\t\t.");
     assert_eq!(position(&screen), (0, 17));
     assert_consistent(&screen);
@@ -725,11 +726,13 @@ fn styles() -> impl Strategy<Value = String> {
     "\x1b\\[(0|[1-57-9]|2[2-57-9]|3[0-79]|4[0-79]|9[0-7]|10[0-7]|4:[0-5]|38;5;[0-9]{1,2}|48;2;1;2;[0-9]|58:5:[0-9]|59)m"
 }
 
+/// O SI depois da tela alternativa iguala o conjunto de caracteres: como o xterm,
+/// voltamos ao que foi salvo com o cursor, e o Alacritty mantém o atual.
 fn agreed() -> impl Strategy<Value = String> {
     prop_oneof![
         3 => "[ -~]{1,20}",
         2 => styles(),
-        1 => select(vec!["\x1b(0", "\x1b(B", "\x1b)0", "\x0e", "\x0f", "\x1b[?1049h", "\x1b[?1049l"])
+        1 => select(vec!["\x1b(0", "\x1b(B", "\x1b)0", "\x0e", "\x0f", "\x1b[?1049h", "\x1b[?1049l\x0f"])
             .prop_map(String::from),
         1 => Just("\r\n".to_owned()),
         1 => (1..8, 1..14).prop_map(|(row, column)| format!("\x1b[{row};{column}H\n\x1b[H")),

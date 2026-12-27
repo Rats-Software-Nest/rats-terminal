@@ -2,6 +2,35 @@
 
 use std::num::NonZeroU16;
 
+/// Opções de uma sessão.
+///
+/// ```
+/// use rats_terminal::emulator::{TerminalConfig, TerminalSize};
+///
+/// let mut config = TerminalConfig::new(TerminalSize::new(80, 24).unwrap());
+/// config.history_lines = 50_000;
+/// ```
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct TerminalConfig {
+    /// Tamanho inicial.
+    pub size: TerminalSize,
+    /// Linhas guardadas depois de saírem da tela. Zero desliga o histórico. A
+    /// memória também tem limite, em
+    /// [`Screen::HISTORY_CELL_LIMIT`](super::grid::Screen::HISTORY_CELL_LIMIT).
+    pub history_lines: usize,
+}
+
+impl TerminalConfig {
+    /// Opções padrão, com 10 mil linhas de histórico.
+    pub const fn new(size: TerminalSize) -> Self {
+        Self {
+            size,
+            history_lines: 10_000,
+        }
+    }
+}
+
 /// Dimensões do terminal emulado.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct TerminalSize {

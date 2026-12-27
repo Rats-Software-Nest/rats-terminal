@@ -77,6 +77,14 @@ required-features = ["emulator"]
 name = "emulator_programs"
 required-features = ["emulator"]
 
+[[test]]
+name = "emulator_history"
+required-features = ["emulator"]
+
+[[test]]
+name = "emulator_session"
+required-features = ["emulator"]
+
 [[bench]]
 name = "screen"
 harness = false

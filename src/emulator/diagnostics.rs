@@ -6,6 +6,7 @@
 #[cfg(target_os = "linux")]
 use std::io;
 
+pub(super) const SESSION: &str = "rats_terminal::emulator::session";
 pub(super) const VT: &str = "rats_terminal::emulator::vt";
 #[cfg(target_os = "linux")]
 pub(super) const PTY: &str = "rats_terminal::emulator::pty";

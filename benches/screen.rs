@@ -1,10 +1,11 @@
-//! Vazão do parser com a tela: texto comum, Unicode, cores e uma tela do vim.
+//! Vazão do parser com a tela, com e sem histórico, e custo das operações que a
+//! aplicação pede a uma sessão.
 
 use std::hint::black_box;
 
 use criterion::{Criterion, Throughput, criterion_group, criterion_main};
 use rats_terminal::emulator::{
-    TerminalSize,
+    TerminalConfig, TerminalSession, TerminalSize,
     grid::Screen,
     vt::{Parser, interpret},
 };
@@ -33,21 +34,45 @@ fn throughput(criterion: &mut Criterion) {
     let mut group = criterion.benchmark_group("tela");
     for (name, bytes) in &samples {
         group.throughput(Throughput::Bytes(bytes.len() as u64));
-        group.bench_function(*name, |bencher| {
-            let mut parser = Parser::new();
-            let mut screen = Screen::new(TerminalSize::new(200, 50).unwrap()).unwrap();
-            let mut replies = Vec::new();
-            bencher.iter(|| {
-                parser.advance(black_box(bytes), |event| {
-                    interpret(&mut screen, event, &mut replies);
+        for (suffix, history) in [("", 0), ("-historico", 10_000)] {
+            group.bench_function(format!("{name}{suffix}"), |bencher| {
+                let size = TerminalSize::new(200, 50).unwrap();
+                let mut parser = Parser::new();
+                let mut screen = Screen::with_history(size, history).unwrap();
+                let mut replies = Vec::new();
+                bencher.iter(|| {
+                    parser.advance(black_box(bytes), |event| {
+                        interpret(&mut screen, event, &mut replies);
+                    });
+                    replies.clear();
+                    black_box(&screen);
                 });
-                replies.clear();
-                black_box(&screen);
             });
-        });
+        }
     }
     group.finish();
 }
 
-criterion_group!(benches, throughput);
+/// Uma tela de 200 por 50 com dez mil linhas de histórico.
+fn session(criterion: &mut Criterion) {
+    let size = |columns| TerminalSize::new(columns, 50).unwrap();
+    let (session, mut transport) =
+        TerminalSession::detached(TerminalConfig::new(size(200))).unwrap();
+    let line = format!("{}\r\n", "palavra ".repeat(12));
+    transport.output.feed(line.repeat(11_000).as_bytes());
+
+    let mut group = criterion.benchmark_group("sessao");
+    group.bench_function("snapshot", |bencher| {
+        bencher.iter(|| black_box(session.snapshot()));
+    });
+    group.bench_function("largura", |bencher| {
+        bencher.iter(|| {
+            session.resize(size(80)).unwrap();
+            session.resize(size(200)).unwrap();
+        });
+    });
+    group.finish();
+}
+
+criterion_group!(benches, throughput, session);
 criterion_main!(benches);

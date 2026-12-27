@@ -1,5 +1,6 @@
 //! Nenhuma entrada pode quebrar a tela. Os dois primeiros bytes escolhem o
-//! tamanho, e os dois últimos, o tamanho para o qual ela muda no fim.
+//! tamanho, e os dois últimos, o tamanho para o qual ela muda no fim. O segundo
+//! escolhe também o limite do histórico.
 #![no_main]
 
 use libfuzzer_sys::fuzz_target;
@@ -17,9 +18,12 @@ fn check(screen: &Screen) {
     let cursor = screen.cursor();
     assert!(cursor.row < screen.rows().len() && cursor.column < screen.columns());
     for row in screen.rows() {
+        assert_eq!(row.cells().len(), screen.columns());
+    }
+    for row in screen.history().chain(screen.rows()) {
         let cells = row.cells();
-        assert_eq!(cells.len(), screen.columns());
-        assert_ne!(cells[0].width(), CellWidth::Spacer);
+        assert!(cells.len() <= screen.columns());
+        assert_ne!(cells.first().map(Cell::width), Some(CellWidth::Spacer));
         for (column, cell) in cells.iter().enumerate() {
             let next = cells.get(column + 1).map(Cell::width);
             assert_eq!(
@@ -34,11 +38,23 @@ fuzz_target!(|data: &[u8]| {
     let [columns, rows, bytes @ .., new_columns, new_rows] = data else {
         return;
     };
-    let mut screen = Screen::new(size(*columns, *rows)).unwrap();
-    Parser::new().advance(bytes, |event| interpret(&mut screen, event, &mut Vec::new()));
+    let mut screen = Screen::with_history(size(*columns, *rows), usize::from(rows / 16)).unwrap();
+    Parser::new().advance(bytes, |event| {
+        interpret(&mut screen, event, &mut Vec::new())
+    });
     check(&screen);
     screen.resize(size(*new_columns, *new_rows)).unwrap();
     check(&screen);
-    Parser::new().advance(bytes, |event| interpret(&mut screen, event, &mut Vec::new()));
+    // Repetir o tamanho não muda o texto.
+    let cells = |screen: &Screen| -> Vec<Cell> {
+        let rows = screen.history().chain(screen.rows());
+        rows.flat_map(|row| row.cells()).cloned().collect()
+    };
+    let before = cells(&screen);
+    screen.resize(size(*new_columns, *new_rows)).unwrap();
+    assert!(cells(&screen) == before);
+    Parser::new().advance(bytes, |event| {
+        interpret(&mut screen, event, &mut Vec::new())
+    });
     check(&screen);
 });
