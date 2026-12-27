@@ -240,10 +240,10 @@ impl fmt::Debug for BlockArchive {
 
 /// Arquivos novos só podem ser lidos pelo usuário.
 fn private() -> OpenOptions {
-    let mut options = OpenOptions::new();
     #[cfg(unix)]
-    std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
-    options
+    return std::os::unix::fs::OpenOptionsExt::mode(&mut OpenOptions::new(), 0o600).clone();
+    #[cfg(not(unix))]
+    OpenOptions::new()
 }
 
 /// Vale também para um arquivo que já existia.
