@@ -50,7 +50,7 @@ Os avisos são reunidos, então não é preciso acompanhar o ritmo do programa. 
 
 ## Selecionar e copiar
 
-O mouse só é da aplicação quando `Modes::mouse_tracking` diz que o programa não o pediu. É costume deixar o Shift forçar a seleção.
+O mouse só é da aplicação quando `Modes::mouse` é `MouseTracking::Off`. É costume deixar o Shift forçar a seleção.
 
 ```rust
 use rats_terminal::emulator::grid::SelectionMode;
