@@ -36,6 +36,12 @@ impl Scrollback {
         self.received
     }
 
+    /// Número da linha mais antiga guardada, na contagem de
+    /// [`Anchor`](super::anchor::Anchor).
+    pub fn first_line(&self) -> i64 {
+        self.received as i64 - self.rows.len() as i64
+    }
+
     pub fn iter(&self) -> vec_deque::Iter<'_, Row> {
         self.rows.iter()
     }

@@ -30,12 +30,16 @@ Exige a feature `emulator`. Os itens ficam em `rats_terminal::emulator`. `Termin
 | `TerminalSession::send`, `write` | Enviam um evento do rats-input ou bytes. Não esperam pelo programa. |
 | `TerminalSession::resize` | Muda a tela e o pseudoterminal juntos. |
 | `TerminalSession::scroll`, `scroll_to_end` | Movem a visão pelo histórico. |
+| `TerminalSession::blocks` | Comandos concluídos, em `Vec<Arc<Block>>`. |
 | `TerminalSession::terminate` | Encerra o programa, com prazo, e devolve o resultado. |
 | `TerminalSession::id`, `process_id` | Número da sessão, usado nos logs, e PID do programa. |
-| `TerminalConfig` | Tamanho inicial e linhas de histórico. |
-| `TerminalEvent` | `Changed`, `Title`, `Bell`, `Failed` e `Exited`. |
+| `TerminalConfig` | Tamanho inicial, linhas de histórico e captura de blocos. |
+| `TerminalEvent` | `Changed`, `Title`, `Bell`, `Blocks`, `Failed` e `Exited`. |
 | `session::TerminalEvents` | Recebe eventos com espera, com prazo, sem espera ou como iterador. |
-| `TerminalSnapshot` | Linhas, cursor, modos, título, posição da visão e revisão. |
+| `TerminalSnapshot` | Linhas, cursor, modos, título, posição da visão, revisão, comando em execução e onde começa o que não está em um bloco. |
+| `Block` | Comando, saída, duração e código de saída de um comando concluído. |
+| `RunningCommand` | Comando em execução e quando começou. |
+| `shell::ZshIntegration` | Grava os arquivos da integração e prepara o comando do Zsh. |
 | `session::Transport` | `ProgramOutput`, que recebe a saída, e `ProgramInput`, que entrega a entrada. |
 
 ### Partes

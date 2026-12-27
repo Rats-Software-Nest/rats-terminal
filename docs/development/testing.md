@@ -14,6 +14,8 @@
 | `tests/emulator_input.rs` | Bytes de teclado, mouse, colagem e foco | Todos |
 | `tests/emulator_history.rs` | Histórico, seus limites e redistribuição do texto | Todos |
 | `tests/emulator_session.rs` | Sessões: isolamento, eventos, snapshots, visão, limites e encerramento | Todos, com programas só no Linux |
+| `tests/emulator_blocks.rs` | Blocos: marcas OSC 133, limites, tela cheia e mudança de tamanho | Todos |
+| `tests/emulator_zsh.rs` | Integração com um Zsh de verdade | Linux |
 | `tests/emulator_programs.rs` | Programas interativos em sessões, comandados pela entrada | Linux |
 | `tests/emulator_resources.rs` | Descritores liberados e logs sem conteúdo no emulador | Linux |
 
@@ -33,9 +35,15 @@ Os testes com bash, vim, less, nano, htop e tmux ficam ignorados, porque depende
 cargo test --features emulator --test emulator_programs -- --include-ignored
 ```
 
+Os testes com o Zsh também ficam ignorados, mas a CI do Linux o instala e os roda:
+
+```sh
+cargo test --features emulator --test emulator_zsh -- --ignored
+```
+
 ## Parser e tela
 
-As fixtures de `tests/fixtures/vt/` são saídas reais do vim, do less e do tmux, mais um arquivo escrito à mão com casos de protocolo. Eles foram gravados em um terminal de 50 colunas por 12 linhas. Os eventos e as telas esperados ficam em `tests/snapshots/`. Depois de uma mudança intencional, gere de novo e revise o diff:
+As fixtures de `tests/fixtures/vt/` são saídas reais do vim, do less e do tmux, mais dois arquivos escritos à mão, com casos de protocolo e com as marcas de comandos. As gravações foram feitas em um terminal de 50 colunas por 12 linhas. Os eventos e as telas esperados ficam em `tests/snapshots/`. Depois de uma mudança intencional, gere de novo e revise o diff:
 
 ```sh
 INSTA_UPDATE=always cargo test --features emulator --test emulator_vt --test emulator_grid
@@ -48,6 +56,8 @@ mkdir -p fuzz/corpus/parser
 cargo +nightly fuzz run parser fuzz/corpus/parser tests/fixtures/vt
 mkdir -p fuzz/corpus/screen
 cargo +nightly fuzz run screen fuzz/corpus/screen tests/fixtures/vt
+mkdir -p fuzz/corpus/session
+cargo +nightly fuzz run session fuzz/corpus/session tests/fixtures/vt
 ```
 
 Para medir a vazão, o snapshot e a mudança de largura:

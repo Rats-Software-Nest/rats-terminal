@@ -5,9 +5,10 @@ use std::ops::RangeInclusive;
 use unicode_width::UnicodeWidthChar;
 
 use super::{
-    Cell, Charset, Cursor, CursorShape, Modes, Row, Style, Wrap,
+    Cell, Charset, Cursor, CursorShape, Modes, Place, Row, Style, Wrap,
+    anchor::{Anchor, Anchors},
     cursor::Pen,
-    reflow::{Mark, reflow},
+    reflow::{Mark, join, reflow},
     scrollback::Scrollback,
 };
 use crate::emulator::{TerminalError, TerminalSize};
@@ -51,6 +52,24 @@ pub struct Screen {
     main: Option<Hidden>,
     /// Último caractere escrito, para `REP`.
     last: Option<char>,
+    /// Pontos da tela principal, por [`Place`].
+    anchors: Anchors,
+    /// Quantas vezes o histórico foi apagado a pedido do programa.
+    wipes: u64,
+    /// Quantas vezes a tela alternativa foi usada.
+    alternations: u64,
+    line_break: LineBreak,
+}
+
+/// Situação de uma quebra de linha (CR LF), que pode chegar em duas partes.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+enum LineBreak {
+    #[default]
+    None,
+    /// O último evento foi CR.
+    Returned,
+    /// O último evento foi CR, e a largura mudou depois dele.
+    Split,
 }
 
 #[derive(Clone, Debug)]
@@ -97,6 +116,10 @@ impl Screen {
             modes: Modes::default(),
             main: None,
             last: None,
+            anchors: Anchors::default(),
+            wipes: 0,
+            alternations: 0,
+            line_break: LineBreak::None,
         }
     }
 
@@ -126,6 +149,7 @@ impl Screen {
     }
 
     pub(in crate::emulator) fn clear_history(&mut self) {
+        self.wipes += 1;
         self.history.clear();
     }
 
@@ -156,6 +180,7 @@ impl Screen {
         let (columns, rows) = dimensions(size)?;
         let reflowed = columns != self.columns;
         let history = &mut self.history;
+        let anchors = &mut self.anchors;
         if let Some(Hidden { rows: main, saved }) = &mut self.main {
             crop(
                 &mut self.rows,
@@ -165,10 +190,15 @@ impl Screen {
             );
             // O cursor salvo é o que a tela principal terá ao voltar.
             let mut unused = *saved;
-            fit(history, main, [saved, &mut unused], columns, rows, reflowed);
+            let pens = [saved, &mut unused];
+            fit(history, main, pens, anchors, columns, rows, reflowed);
         } else {
             let pens = [&mut self.pen, &mut self.saved];
-            fit(history, &mut self.rows, pens, columns, rows, reflowed);
+            let lines = &mut self.rows;
+            fit(history, lines, pens, anchors, columns, rows, reflowed);
+            if reflowed && self.line_break == LineBreak::Returned {
+                self.line_break = LineBreak::Split;
+            }
         }
         if columns != self.columns {
             let known = self.tabs.len();
@@ -182,7 +212,16 @@ impl Screen {
 
     /// Volta ao estado inicial, com o mesmo tamanho e sem histórico.
     pub(in crate::emulator) fn reset(&mut self) {
-        *self = Self::blank(self.columns, self.rows.len(), self.history.line_limit());
+        let mut blank = Self::blank(self.columns, self.rows.len(), self.history.line_limit());
+        // As contagens continuam, para que os pontos e quem as compara não se
+        // percam.
+        blank.history = std::mem::replace(&mut self.history, Scrollback::new(0));
+        blank.history.clear();
+        blank.wipes = self.wipes + 1;
+        blank.alternations = self.alternations;
+        blank.anchors = self.anchors;
+        blank.anchors_to_top();
+        *self = blank;
     }
 
     /// Volta modos, região, estilo e cursor salvo ao padrão, sem apagar nada nem
@@ -215,6 +254,7 @@ impl Screen {
             saved: std::mem::take(&mut self.saved),
         });
         self.modes.alternate_screen = true;
+        self.alternations += 1;
     }
 
     /// Volta à tela principal e descarta a alternativa. Devolve falso se já
@@ -227,6 +267,106 @@ impl Screen {
         self.saved = main.saved;
         self.modes.alternate_screen = false;
         true
+    }
+
+    pub(in crate::emulator) const fn alternations(&self) -> u64 {
+        self.alternations
+    }
+
+    // Pontos do texto. Só a tela principal os tem.
+
+    /// Marca a posição do cursor.
+    pub(in crate::emulator) fn set_anchor(&mut self, place: Place) {
+        self.anchors[place as usize] = Some(Anchor {
+            line: self.history.received() as i64 + self.pen.row as i64,
+            column: self.pen.column,
+        });
+    }
+
+    /// Linha do ponto, contada do começo do histórico. Zero se o texto já saiu
+    /// dele.
+    pub(in crate::emulator) fn anchor_line(&self, place: Place) -> Option<usize> {
+        let anchor = self.anchors[place as usize]?;
+        Some(usize::try_from(anchor.line - self.history.first_line()).unwrap_or(0))
+    }
+
+    /// Copia o texto do ponto até o cursor, com as linhas quebradas pela margem
+    /// reunidas. O segundo valor diz se o começo já tinha sido descartado.
+    pub(in crate::emulator) fn text_since(&self, place: Place) -> (Vec<Row>, bool) {
+        let Some(anchor) = self.anchors[place as usize] else {
+            return (Vec::new(), false);
+        };
+        let first = anchor.line - self.history.first_line();
+        let (first, column, lost) = match usize::try_from(first) {
+            Ok(first) => (first, anchor.column, false),
+            Err(_) => (0, 0, true),
+        };
+        // Sem texto, a linha do cursor é só onde o prompt vai aparecer.
+        let row = self.pen.row;
+        let end = row + usize::from(!self.rows[row].is_empty());
+        let history = self.history.iter();
+        let screen_first = first.saturating_sub(history.len());
+        let rows = history
+            .skip(first)
+            .chain(self.rows[..end].iter().skip(screen_first));
+        (join(rows, column), lost)
+    }
+
+    /// Quantas vezes o programa pediu para apagar o histórico.
+    pub(in crate::emulator) const fn wipes(&self) -> u64 {
+        self.wipes
+    }
+
+    /// A tela inteira foi apagada: o que estava nela começa de novo no alto.
+    fn anchors_to_top(&mut self) {
+        let top = Anchor {
+            line: self.history.received() as i64,
+            column: 0,
+        };
+        for anchor in self.anchors.iter_mut().flatten() {
+            if anchor.line >= top.line {
+                *anchor = top;
+            }
+        }
+    }
+
+    /// Acompanha linhas deslocadas sem passar pelo histórico.
+    fn shift_anchors(&mut self, top: usize, bottom: usize, direction: Direction, count: usize) {
+        if self.main.is_some() {
+            return;
+        }
+        let received = self.history.received() as i64;
+        for anchor in self.anchors.iter_mut().flatten() {
+            let Ok(row) = usize::try_from(anchor.line - received) else {
+                continue;
+            };
+            if !(top..=bottom).contains(&row) {
+                continue;
+            }
+            let moved = match direction {
+                Direction::Up => (row - top).checked_sub(count).map(|row| top + row),
+                Direction::Down => row.checked_add(count).filter(|row| *row <= bottom),
+            };
+            *anchor = match (moved, direction) {
+                (Some(row), _) => Anchor {
+                    line: received + row as i64,
+                    ..*anchor
+                },
+                // A linha saiu da tela sem histórico para recebê-la.
+                (None, Direction::Up) if top == 0 => Anchor {
+                    line: received - 1,
+                    column: 0,
+                },
+                (None, Direction::Up) => Anchor {
+                    line: received + top as i64,
+                    column: 0,
+                },
+                (None, Direction::Down) => Anchor {
+                    line: received + bottom as i64,
+                    column: 0,
+                },
+            };
+        }
     }
 
     // Escrita.
@@ -300,6 +440,27 @@ impl Screen {
     }
 
     // Movimento.
+
+    /// Registra se o evento aplicado foi CR.
+    pub(in crate::emulator) const fn set_returned(&mut self, returned: bool) {
+        self.line_break = if returned {
+            LineBreak::Returned
+        } else {
+            LineBreak::None
+        };
+    }
+
+    /// Conclui uma quebra de linha interrompida por uma mudança de largura. O CR
+    /// deixou o cursor no começo de uma linha da tela que já não existe, então o
+    /// LF parte do fim do texto redistribuído, e não do meio dele.
+    pub(in crate::emulator) fn finish_line_break(&mut self) {
+        if self.line_break == LineBreak::Split {
+            while self.pen.row + 1 < self.rows.len() && self.rows[self.pen.row].is_wrapped() {
+                self.pen.row += 1;
+            }
+            self.set_column(0);
+        }
+    }
 
     /// Desce uma linha, rolando a região no fim dela. Devolve falso se não havia
     /// para onde ir.
@@ -429,6 +590,14 @@ impl Screen {
             Extent::ToStart => 0..row,
             Extent::All => 0..self.rows.len(),
         };
+        let everything = match extent {
+            Extent::ToEnd => (row, self.pen.column) == (0, 0),
+            Extent::ToStart => false,
+            Extent::All => true,
+        };
+        if everything && self.main.is_none() {
+            self.anchors_to_top();
+        }
         self.erase_line(extent);
         for row in &mut self.rows[others] {
             row.erase(0..self.columns, self.pen.style.erased());
@@ -460,6 +629,7 @@ impl Screen {
         let (top, bottom) = self.region;
         if (top..=bottom).contains(&self.pen.row) {
             self.set_column(0);
+            self.shift_anchors(self.pen.row, bottom, direction, count);
             self.shift(self.pen.row..=bottom, direction, count);
             self.detach(self.pen.row);
         }
@@ -474,9 +644,18 @@ impl Screen {
             && self.main.is_none()
             && self.history.line_limit() > 0;
         if kept {
+            let below = self.history.received() as i64 + bottom as i64;
             for row in self.rows[..=bottom].iter_mut().take(count) {
                 self.history.push(row.archive());
             }
+            // As linhas abaixo da região não se moveram, mas a contagem sim.
+            for anchor in self.anchors.iter_mut().flatten() {
+                if anchor.line > below {
+                    anchor.line += count.min(bottom + 1) as i64;
+                }
+            }
+        } else {
+            self.shift_anchors(top, bottom, direction, count);
         }
         self.shift(top..=bottom, direction, count);
         // Rolar tudo separa o histórico da tela. Com uma linha só, quem decide é
@@ -619,6 +798,7 @@ fn fit(
     history: &mut Scrollback,
     rows: &mut Vec<Row>,
     [cursor, saved]: [&mut Pen; 2],
+    anchors: &mut Anchors,
     columns: usize,
     height: usize,
     reflowed: bool,
@@ -633,6 +813,7 @@ fn fit(
     rows.truncate(previous - empty);
     let full = empty == 0;
 
+    let oldest = history.first_line();
     let mut lines = history.take();
     let top = lines.len();
     let below = (saved.row + 1).saturating_sub(rows.len());
@@ -640,6 +821,18 @@ fn fit(
         row: top + pen.row,
         column: pen.column + usize::from(pen.wrap_pending),
     };
+    // Depois do último texto só há espaço livre.
+    let last = top + rows.len() - 1;
+    let [prompt, output] = anchors.map(|anchor| {
+        let anchor = anchor.unwrap_or(Anchor {
+            line: oldest,
+            column: 0,
+        });
+        Mark {
+            row: usize::try_from(anchor.line - oldest).map_or(0, |row| row.min(last)),
+            column: anchor.column,
+        }
+    });
     let mut marks = [
         mark(cursor),
         Mark {
@@ -650,13 +843,15 @@ fn fit(
             row: top,
             column: 0,
         },
+        prompt,
+        output,
     ];
     lines.extend(rows.drain(..));
     if reflowed {
         lines = reflow(lines, columns, &mut marks);
     }
 
-    let [cursor_mark, saved_mark, top_mark] = marks;
+    let [cursor_mark, saved_mark, top_mark, prompt_mark, output_mark] = marks;
     let needed = lines.len().saturating_sub(height);
     let first = if full {
         needed
@@ -674,7 +869,31 @@ fn fit(
         row.resize(columns);
     }
     rows.resize_with(height, || Row::new(columns, Style::default()));
+    let bottom = first + height - 1;
+    let renumbered = history.received() as i64 - first as i64;
     history.restore(lines);
+    for (anchor, mark) in anchors.iter_mut().zip([prompt_mark, output_mark]) {
+        if let Some(anchor) = anchor {
+            *anchor = if anchor.line < oldest {
+                // Continua antes de tudo que restou.
+                Anchor {
+                    line: renumbered - 1,
+                    column: 0,
+                }
+            } else if mark.row > bottom {
+                // A linha dele, abaixo do cursor, não coube na nova altura.
+                Anchor {
+                    line: renumbered + bottom as i64,
+                    column: 0,
+                }
+            } else {
+                Anchor {
+                    line: renumbered + mark.row as i64,
+                    column: mark.column,
+                }
+            };
+        }
+    }
 
     for (pen, mark, below) in [(cursor, cursor_mark, 0), (saved, saved_mark, below)] {
         pen.row = (mark.row + below).saturating_sub(first).min(height - 1);

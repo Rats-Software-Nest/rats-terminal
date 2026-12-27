@@ -20,6 +20,7 @@
 //! # Ok::<(), rats_terminal::emulator::TerminalError>(())
 //! ```
 
+mod anchor;
 mod cell;
 mod charset;
 mod cursor;
@@ -30,10 +31,12 @@ mod screen;
 mod scrollback;
 mod style;
 
+pub(super) use anchor::Place;
 pub use cell::{Cell, CellWidth};
 pub(super) use charset::Charset;
 pub use cursor::{Cursor, CursorShape};
 pub use modes::{Modes, MouseTracking};
+pub(super) use reflow::rewrap;
 pub use row::Row;
 use row::Wrap;
 pub use screen::Screen;

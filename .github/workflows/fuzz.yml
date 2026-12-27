@@ -3,7 +3,9 @@ on:
   pull_request:
     branches: [develop, main]
     paths:
+      - 'src/emulator/block.rs'
       - 'src/emulator/grid/**'
+      - 'src/emulator/session/**'
       - 'src/emulator/vt/**'
       - 'fuzz/**'
       - 'tests/fixtures/vt/**'
@@ -20,7 +22,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        target: [parser, screen]
+        target: [parser, screen, session]
     env:
       TARGET: ${{ matrix.target }}
       FUZZ_VERSION: '0.13.2'

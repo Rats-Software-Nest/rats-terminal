@@ -17,6 +17,9 @@
 - Grade e cursor no emulador (marco 3), em `emulator::grid`: células, cores, atributos, rolagem, edição, quebra de linha e caracteres largos. `vt::interpret` aplica os eventos do parser à tela.
 - Emulação tradicional no emulador (marco 4): tela alternativa, modos privados, caracteres de desenho, forma do cursor e respostas às perguntas dos programas. `emulator::input::encode` traduz teclado, mouse, colagem e foco do rats-input. A feature `emulator` passa a depender do rats-input.
 - Sessões no emulador (marco 5): `emulator::TerminalSession` roda um programa, mantém tela e histórico, avisa sobre mudanças e recebe a entrada, com ou sem pseudoterminal. A tela principal guarda um histórico limitado e redistribui o texto quando a largura muda, em vez de cortar as linhas.
+- Núcleo híbrido no emulador (marco 7): com as marcas OSC 133 do shell, a sessão guarda cada comando concluído em um `Block`, com texto, saída, duração e código de saída, sem mudar a tela. `emulator::shell::ZshIntegration` faz o Zsh enviar as marcas sem alterar os arquivos do usuário. `TerminalConfig` ganhou `capture_blocks`, ligado por padrão.
+- Corrigido o emulador ao receber `ESC c` com a visão no histórico, que causava pânico em builds de debug.
+- Corrigida a mudança de largura no meio de uma quebra de linha do programa, que podia juntar ou sobrescrever linhas da saída.
 
 ## 0.1.0
 

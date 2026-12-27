@@ -85,6 +85,14 @@ required-features = ["emulator"]
 name = "emulator_session"
 required-features = ["emulator"]
 
+[[test]]
+name = "emulator_blocks"
+required-features = ["emulator"]
+
+[[test]]
+name = "emulator_zsh"
+required-features = ["emulator"]
+
 [[bench]]
 name = "screen"
 harness = false

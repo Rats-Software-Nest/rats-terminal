@@ -12,6 +12,7 @@ use crate::emulator::grid::{
 /// O que a tela ainda não representa é ignorado, como títulos, links e perguntas
 /// sobre as cores do tema.
 pub fn interpret(screen: &mut Screen, event: Event<'_>, replies: &mut Vec<u8>) {
+    let returned = matches!(event, Event::Control(b'\r'));
     match event {
         Event::Text(text) => screen.print(text),
         Event::Control(byte) => control(screen, byte),
@@ -25,6 +26,7 @@ pub fn interpret(screen: &mut Screen, event: Event<'_>, replies: &mut Vec<u8>) {
         },
         Event::Osc(_) | Event::DcsStart(_) | Event::DcsData(_) | Event::DcsEnd { .. } => {}
     }
+    screen.set_returned(returned);
 }
 
 fn control(screen: &mut Screen, byte: u8) {
@@ -32,6 +34,7 @@ fn control(screen: &mut Screen, byte: u8) {
         0x08 => screen.move_left(1),
         b'\t' => screen.tab(1),
         b'\n' | 0x0b | 0x0c => {
+            screen.finish_line_break();
             if screen.modes().newline {
                 screen.set_column(0);
             }

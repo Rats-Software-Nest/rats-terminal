@@ -38,6 +38,26 @@ fn check(screen: &Screen, history: &[&str], rows: &[&str], cursor: (usize, usize
     );
 }
 
+/// A saída do kernel pode chegar cortada entre o CR e o LF.
+#[test]
+fn a_line_break_split_by_a_resize_stays_whole() {
+    for (from, to, rows) in [
+        (4, 8, ["abcdef", "x", "", ""]),
+        (8, 4, ["abcd", "ef", "x", ""]),
+        (3, 2, ["ab", "cd", "ef", "x"]),
+    ] {
+        let mut screen = run(from, 4, "abcdef\r");
+        screen.resize(size(to, 4)).unwrap();
+        feed(&mut screen, "\nx");
+        assert_eq!(texts(screen.rows()), rows, "{from} para {to}");
+    }
+    // Sem o LF, o programa continua a escrever onde estava.
+    let mut screen = run(8, 3, "abcdef\r");
+    screen.resize(size(4, 3)).unwrap();
+    feed(&mut screen, "x");
+    check(&screen, &[], &["xbcd", "ef", ""], (0, 1));
+}
+
 #[test]
 fn keeps_what_leaves_the_top_of_the_main_screen() {
     check(

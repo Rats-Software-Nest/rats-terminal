@@ -54,6 +54,47 @@ pub(super) fn reflow<const N: usize>(
     output
 }
 
+/// Reúne as linhas em outras que só terminam onde o programa mudou de linha, sem
+/// os espaços do fim. A primeira começa em `column`.
+pub(super) fn join<'a>(rows: impl Iterator<Item = &'a Row>, column: usize) -> Vec<Row> {
+    let mut lines = Vec::new();
+    let mut cells: Vec<Cell> = Vec::new();
+    let mut skipped = column;
+    let mut open = false;
+    for row in rows {
+        let row_cells = row.cells();
+        // Um caractere largo escrito por cima do ponto pertence ao texto inteiro.
+        if row_cells.get(skipped).map(Cell::width) == Some(CellWidth::Spacer) {
+            skipped = skipped.saturating_sub(1);
+        }
+        cells.extend_from_slice(&row_cells[skipped.min(row_cells.len())..]);
+        skipped = 0;
+        if row.wrap() == Wrap::Gap {
+            cells.pop();
+        }
+        open = row.is_wrapped();
+        if !open {
+            lines.push(finished(std::mem::take(&mut cells)));
+        }
+    }
+    if open {
+        lines.push(finished(cells));
+    }
+    lines
+}
+
+fn finished(cells: Vec<Cell>) -> Row {
+    let mut row = Row::from_cells(cells, Wrap::None);
+    row.trim();
+    row
+}
+
+/// Divide linhas de qualquer tamanho em linhas de até `columns` células.
+pub(in crate::emulator) fn rewrap(lines: &[Row], columns: usize) -> Vec<Row> {
+    let lines = lines.iter().cloned().collect();
+    reflow(lines, columns, &mut [Mark::default()]).into()
+}
+
 /// Texto entre duas quebras feitas pelo programa.
 #[derive(Default)]
 struct Line {

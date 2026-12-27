@@ -1,9 +1,12 @@
 //! Estado de uma sessão, alterado sempre sob a mesma trava.
 
-use super::TerminalSnapshot;
+use std::sync::Arc;
+
+use super::{TerminalSnapshot, marks::Mark};
 use crate::emulator::{
-    TerminalConfig, TerminalError, TerminalSize,
-    grid::{Cursor, Row, Screen},
+    Block, TerminalConfig, TerminalError, TerminalSize,
+    block::Blocks,
+    grid::{Cursor, Place, Row, Screen},
     vt::{Event, Parser, interpret},
 };
 
@@ -14,6 +17,8 @@ pub(super) struct Model {
     parser: Parser,
     screen: Screen,
     title: String,
+    /// `None` se a captura está desligada.
+    blocks: Option<Blocks>,
     /// Linhas entre o fim e a visão.
     offset: usize,
     revision: u64,
@@ -25,6 +30,8 @@ pub(super) struct Effects {
     pub replies: Vec<u8>,
     pub title: Option<String>,
     pub bell: bool,
+    /// A lista de blocos mudou.
+    pub blocks: bool,
 }
 
 impl Model {
@@ -33,6 +40,7 @@ impl Model {
             parser: Parser::new(),
             screen: Screen::with_history(config.size, config.history_lines)?,
             title: String::new(),
+            blocks: config.capture_blocks.then(Blocks::default),
             offset: 0,
             revision: 0,
         })
@@ -45,14 +53,25 @@ impl Model {
     pub fn advance(&mut self, bytes: &[u8], effects: &mut Effects) {
         let received = self.screen.history_received();
         let screen = &mut self.screen;
+        let blocks = &mut self.blocks;
         self.parser.advance(bytes, |event| match event {
             Event::Control(0x07) => effects.bell = true,
             Event::Osc(data) => {
                 if let Some(text) = title(data) {
                     effects.title = Some(text);
+                } else if let (Some(blocks), Some(mark)) = (&mut *blocks, Mark::parse(data)) {
+                    effects.blocks |= blocks.mark(mark, screen);
                 }
             }
-            event => interpret(screen, event, &mut effects.replies),
+            event => {
+                let wipes = screen.wipes();
+                interpret(screen, event, &mut effects.replies);
+                if screen.wipes() != wipes
+                    && let Some(blocks) = &mut *blocks
+                {
+                    effects.blocks |= blocks.clear();
+                }
+            }
         });
         if let Some(title) = &effects.title {
             self.title.clone_from(title);
@@ -99,6 +118,10 @@ impl Model {
         self.revision += 1;
     }
 
+    pub fn blocks(&self) -> Vec<Arc<Block>> {
+        self.blocks.as_ref().map(Blocks::list).unwrap_or_default()
+    }
+
     pub fn snapshot(&self) -> TerminalSnapshot {
         let screen = &self.screen;
         let height = screen.rows().len();
@@ -127,6 +150,10 @@ impl Model {
             title: self.title.clone(),
             history_len,
             scroll_offset: offset,
+            live_start: (!screen.modes().alternate_screen)
+                .then(|| screen.anchor_line(Place::Prompt))
+                .flatten(),
+            running: self.blocks.as_ref().and_then(Blocks::running),
             revision: self.revision,
         }
     }

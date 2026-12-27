@@ -18,4 +18,5 @@ testing
 003-grade-cursor
 004-emulacao-tradicional
 005-sessoes-api
+007-nucleo-hibrido
 ```

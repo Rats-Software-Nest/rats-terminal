@@ -19,6 +19,7 @@ Não direcione os logs para o stdout nem para o stderr do mesmo terminal enquant
 | `emulator.session.opened` | DEBUG | `rats_terminal::emulator::session` | Sessão criada, com ou sem programa |
 | `emulator.session.read_failed` | ERROR | `rats_terminal::emulator::session` | A leitura da saída falhou. A aplicação também recebe `TerminalEvent::Failed` |
 | `emulator.session.replies_dropped` | WARN | `rats_terminal::emulator::session` | O programa não lê a entrada, e as respostas a ele passaram do limite. Um aviso por sessão |
+| `emulator.block.captured` | DEBUG | `rats_terminal::emulator::session` | Comando concluído guardado como bloco |
 | `emulator.session.closed` | DEBUG | `rats_terminal::emulator::session` | Sessão descartada, com as threads encerradas |
 | `emulator.pty.opened` | DEBUG | `rats_terminal::emulator::pty` | Pseudoterminal aberto |
 | `emulator.pty.open_failed` | ERROR | `rats_terminal::emulator::pty` | Falha ao abrir ou configurar |
@@ -39,7 +40,7 @@ Cada sessão emulada tem o span `emulator.session`, de nível INFO, com o seu `s
 | Campo | Conteúdo |
 | --- | --- |
 | `event` | Identificador estável da tabela acima |
-| `component` | `session`, `restoration`, `runtime`, `pty`, `process` ou `vt` |
+| `component` | `session`, `restoration`, `runtime`, `pty`, `process`, `vt` ou `block` |
 | `session_id` | Número da sessão, único no processo. O host e o emulador contam separadamente. No emulador, é o de `TerminalSession::id` |
 | `duration_ms` | Duração em milissegundos |
 | `stage`, `reason` | Etapa da falha ou motivo do encerramento |
@@ -50,12 +51,13 @@ Cada sessão emulada tem o span `emulator.session`, de nível INFO, com o seu `s
 | `pty_id` | Número do pseudoterminal, único no processo |
 | `process_id` | PID do programa |
 | `exit_code`, `signal` | Resultado do programa |
+| `block_id`, `lines`, `truncated` | Número do bloco na sessão, linhas de saída e se faltam as do começo |
 | `bytes_read`, `bytes_written`, `resizes` | Totais do pseudoterminal. No emulador, `resizes` conta os pedidos |
 
 O texto de `message` é para leitura humana e pode mudar. Filtre por `event`.
 
 ## Privacidade e volume
 
-Nenhum nível registra teclas, texto digitado, colado ou copiado, posição do mouse, conteúdo da tela ou do histórico, título, bytes do pseudoterminal, programa, argumentos, ambiente, valor de `COLORTERM` ou a mensagem dos erros. O erro completo continua sendo devolvido a quem chamou a função.
+Nenhum nível registra teclas, texto digitado, colado ou copiado, posição do mouse, conteúdo da tela ou do histórico, título, bytes do pseudoterminal, comandos dos blocos, programa, argumentos, ambiente, valor de `COLORTERM` ou a mensagem dos erros. O erro completo continua sendo devolvido a quem chamou a função.
 
-A quantidade de eventos por sessão é fixa. No emulador, leituras, escritas e redimensionamentos só aparecem nos totais. O parser avisa uma vez sobre limites, porque quem controla a frequência é o programa, e a contagem completa fica em `Parser::discarded`. `run` soma as entradas e registra só o total no fim. `poll`, `normalize` e `truecolor` não registram nada, e quem os usa diretamente recebe o erro pela API.
+A quantidade de eventos por sessão é fixa, exceto `emulator.block.captured`, que aparece uma vez por comando. No emulador, leituras, escritas e redimensionamentos só aparecem nos totais. O parser avisa uma vez sobre limites, porque quem controla a frequência é o programa, e a contagem completa fica em `Parser::discarded`. `run` soma as entradas e registra só o total no fim. `poll`, `normalize` e `truecolor` não registram nada, e quem os usa diretamente recebe o erro pela API.
