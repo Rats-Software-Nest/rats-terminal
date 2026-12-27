@@ -29,6 +29,8 @@ mod reflow;
 mod row;
 mod screen;
 mod scrollback;
+mod search;
+mod selection;
 mod style;
 
 pub(super) use anchor::Place;
@@ -41,4 +43,6 @@ pub use row::Row;
 use row::Wrap;
 pub use screen::Screen;
 pub(super) use screen::{Direction, Extent};
+pub use search::Query;
+pub use selection::{Position, SelectionMode, TextRange};
 pub use style::{Color, Style, Underline};

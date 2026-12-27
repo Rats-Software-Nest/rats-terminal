@@ -1,10 +1,10 @@
 //! Cópia do que a aplicação precisa para desenhar.
 
-use std::sync::Arc;
+use std::{ops::Range, sync::Arc};
 
 use crate::emulator::{
     RunningCommand,
-    grid::{Cursor, Modes, Row},
+    grid::{Cursor, Modes, Position, Row, TextRange},
 };
 
 /// Estado de uma sessão em um instante. Não muda depois de criado e não impede a
@@ -19,6 +19,8 @@ pub struct TerminalSnapshot {
     pub(super) history_len: usize,
     pub(super) scroll_offset: usize,
     pub(super) live_start: Option<usize>,
+    pub(super) first_line: i64,
+    pub(super) selection: Option<TextRange>,
     pub(super) running: Option<Arc<RunningCommand>>,
     pub(super) revision: u64,
 }
@@ -66,6 +68,25 @@ impl TerminalSnapshot {
     /// comandos, se a captura está desligada ou na tela alternativa.
     pub const fn live_start(&self) -> Option<usize> {
         self.live_start
+    }
+
+    /// Posição de uma célula visível, para selecionar o texto a partir dela.
+    pub const fn position(&self, row: usize, column: usize) -> Position {
+        Position {
+            line: self.first_line + row as i64,
+            column,
+        }
+    }
+
+    /// Texto selecionado, que pode ir além do que está visível.
+    pub const fn selection(&self) -> Option<TextRange> {
+        self.selection
+    }
+
+    /// Colunas que um trecho ocupa em uma linha visível, para destacá-lo. Vale
+    /// para a seleção e para o que uma busca encontrou.
+    pub fn columns_of(&self, range: &TextRange, row: usize) -> Range<usize> {
+        range.columns(self.position(row, 0).line, self.columns)
     }
 
     /// Comando em execução, se o shell avisou que começou.

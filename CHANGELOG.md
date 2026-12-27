@@ -20,6 +20,7 @@
 - Núcleo híbrido no emulador (marco 7): com as marcas OSC 133 do shell, a sessão guarda cada comando concluído em um `Block`, com texto, saída, duração e código de saída, sem mudar a tela. `emulator::shell::ZshIntegration` faz o Zsh enviar as marcas sem alterar os arquivos do usuário. `TerminalConfig` ganhou `capture_blocks`, ligado por padrão.
 - Corrigido o emulador ao receber `ESC c` com a visão no histórico, que causava pânico em builds de debug.
 - Corrigida a mudança de largura no meio de uma quebra de linha do programa, que podia juntar ou sobrescrever linhas da saída.
+- Histórico estruturado no emulador (marco 8): `TerminalSession` ganhou seleção por caractere, palavra e linha, cópia do texto sem as quebras da margem e busca na tela e no histórico. `Block` ganhou `text` e `find`. `emulator::BlockArchive` guarda comandos concluídos em disco, só se a aplicação pedir e com limite de tamanho e de idade.
 
 ## 0.1.0
 

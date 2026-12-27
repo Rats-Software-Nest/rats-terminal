@@ -62,6 +62,7 @@ Os dados de DCS são entregues em partes, sem acumular, e quem os consome define
 | `grid/cell.rs`, `grid/style.rs`, `grid/cursor.rs` | Conteúdo, aparência e posição |
 | `grid/scrollback.rs` | Linhas que saíram da tela principal, com limites |
 | `grid/reflow.rs` | Redistribuição do texto quando a largura muda |
+| `grid/selection.rs`, `grid/search.rs` | [Seleção, extração e busca](selecao) |
 | `grid/modes.rs`, `grid/charset.rs` | Modos vistos pela aplicação e caracteres de desenho |
 
 A dependência tem um só sentido: o interpretador conhece a tela, e a tela não conhece sequências (SEP20). As operações são internas, então a aplicação só lê a tela.
@@ -88,7 +89,7 @@ Regras seguidas onde os terminais variam. A referência é o xterm:
 
 ### Histórico e mudança de tamanho
 
-O histórico é matricial, então fica junto da grade. O documental, com blocos, é outro (SEP12) e entra nos marcos 7 e 8. Só a tela principal alimenta o histórico, e só quando a região de rolagem começa no alto da tela, como no xterm. Os espaços sem estilo no fim das linhas não são guardados. Os programas podem limpá-lo com `CSI 3 J` e `ESC c`.
+O histórico é matricial, então fica junto da grade. O documental, com [blocos](blocos), é outro (SEP12). Só a tela principal alimenta o histórico, e só quando a região de rolagem começa no alto da tela, como no xterm. Os espaços sem estilo no fim das linhas não são guardados. Os programas podem limpá-lo com `CSI 3 J` e `ESC c`.
 
 Ao mudar a largura, as linhas que são continuação umas das outras são juntadas e divididas de novo, na tela principal e no histórico. O cursor continua no mesmo caractere. O xterm não redistribui o texto, então aqui as regras são nossas:
 
@@ -179,6 +180,30 @@ As outras marcas, e o `A` de uma linha de continuação (`k=s`), não têm efeit
 | Texto do comando | 8192 caracteres | O resto é cortado |
 
 A integração usa `ZDOTDIR`. O `.zshenv` dela devolve o valor original, carrega o do usuário e registra as funções `precmd` e `preexec`. A marca `D` vai em `PROMPT_EOL_MARK`, porque o Zsh escreve o sinal de linha incompleta antes de chamar `precmd`, e ele pareceria parte da saída.
+
+(selecao)=
+## Seleção e busca
+
+As duas trabalham sobre as células e não conhecem quem desenha (SEP15). Uma posição usa o número da linha desde o começo da sessão, então ela continua certa enquanto a tela rola, mesmo que a saída chegue entre o desenho e o clique.
+
+A sessão guarda só o ponto em que a seleção começou e o ponto até onde ela foi. A tela os acompanha como acompanha o começo de um bloco, inclusive na redistribuição do texto. Palavras e linhas inteiras são calculadas a cada consulta, sobre o texto atual. A seleção é desfeita quando a tela é limpa ou trocada pela alternativa, e não quando o programa escreve sobre ela.
+
+A busca é literal, percorre linhas lógicas e compara caractere a caractere, sem normalizar o Unicode: um "é" composto não encontra um "e" com acento separado. Expressões regulares ficaram de fora, porque exigiriam uma dependência ou limites próprios para que um padrão não travasse a sessão.
+
+(arquivo)=
+## Blocos em disco
+
+`archive.rs` só é usado se a aplicação criar um `BlockArchive`, com uma `Retention` que não tem valor padrão (D15). Nada na sessão o conhece.
+
+O arquivo é uma saída de terminal. Cada registro tem um OSC com começo, duração, código de saída, avisos e comando, depois a saída com SGR e, por fim, outro OSC. O texto das células não tem caracteres de controle, então não pode imitar um cabeçalho. A leitura usa o parser e a tela da sessão, com os mesmos limites. O formato tem um número de versão, e registros de outra versão são ignorados.
+
+- Um registro só vale com o marcador de fim. Uma gravação interrompida perde só o próprio registro.
+- Gravar acrescenta ao fim. Ao passar do tamanho, o arquivo é reescrito com os registros mais recentes, até 75% do limite, e trocado de uma vez.
+- Registros expirados nunca são devolvidos. Eles saem do disco na abertura ou na gravação seguinte.
+- Um arquivo `.lock` organiza o acesso entre processos.
+- No Unix, os arquivos têm permissão `0600`. Não há criptografia.
+
+Falhas voltam à aplicação como `io::Error` e não geram logs. O histórico de comandos para sugestões e pesquisa entre aplicações é do rats-history. Este arquivo guarda as saídas, com estilos, para mostrá-las de novo.
 
 ## Crescimento
 

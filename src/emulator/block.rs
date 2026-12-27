@@ -10,7 +10,7 @@ use std::{
 
 use super::{
     diagnostics::SESSION,
-    grid::{Place, Row, Screen, rewrap},
+    grid::{Place, Query, Row, Screen, TextRange, rewrap},
     session::Mark,
 };
 
@@ -73,6 +73,18 @@ impl Block {
         rewrap(&self.lines, usize::from(columns.get()))
     }
 
+    /// Saída como texto, sem estilos, com uma quebra entre as linhas.
+    pub fn text(&self) -> String {
+        let lines: Vec<String> = self.lines.iter().map(Row::text).collect();
+        lines.join("\n")
+    }
+
+    /// Procura na saída. O número da linha é o índice em [`Self::lines`]. Acima de
+    /// [`Query::MATCH_LIMIT`], só os últimos trechos são devolvidos.
+    pub fn find(&self, query: &Query) -> Vec<TextRange> {
+        query.find((0..).zip(&self.lines))
+    }
+
     /// Faltam linhas do começo, que saíram do histórico antes de o comando
     /// terminar.
     pub const fn is_truncated(&self) -> bool {
@@ -83,6 +95,32 @@ impl Block {
     /// parte da saída.
     pub const fn used_alternate_screen(&self) -> bool {
         self.full_screen
+    }
+
+    /// Bloco lido de um arquivo.
+    #[allow(clippy::too_many_arguments)]
+    pub(super) fn restored(
+        id: u64,
+        command: Option<String>,
+        exit_code: Option<i32>,
+        started_at: SystemTime,
+        duration: Duration,
+        lines: Vec<Row>,
+        truncated: bool,
+        full_screen: bool,
+    ) -> Self {
+        Self {
+            id,
+            command: Arc::new(RunningCommand {
+                command,
+                started_at,
+            }),
+            exit_code,
+            duration,
+            lines,
+            truncated,
+            full_screen,
+        }
     }
 
     /// Uma linha vazia também ocupa memória.

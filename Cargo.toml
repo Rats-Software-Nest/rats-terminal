@@ -90,6 +90,14 @@ name = "emulator_blocks"
 required-features = ["emulator"]
 
 [[test]]
+name = "emulator_selection"
+required-features = ["emulator"]
+
+[[test]]
+name = "emulator_archive"
+required-features = ["emulator"]
+
+[[test]]
 name = "emulator_zsh"
 required-features = ["emulator"]
 

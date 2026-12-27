@@ -19,4 +19,5 @@ testing
 004-emulacao-tradicional
 005-sessoes-api
 007-nucleo-hibrido
+008-historico-estruturado
 ```

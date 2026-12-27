@@ -15,6 +15,8 @@
 | `tests/emulator_history.rs` | Histórico, seus limites e redistribuição do texto | Todos |
 | `tests/emulator_session.rs` | Sessões: isolamento, eventos, snapshots, visão, limites e encerramento | Todos, com programas só no Linux |
 | `tests/emulator_blocks.rs` | Blocos: marcas OSC 133, limites, tela cheia e mudança de tamanho | Todos |
+| `tests/emulator_selection.rs` | Seleção, extração e busca na tela, no histórico e nos blocos | Todos |
+| `tests/emulator_archive.rs` | Blocos em disco: ida e volta, retenção, acesso simultâneo e arquivos estragados | Todos |
 | `tests/emulator_zsh.rs` | Integração com um Zsh de verdade | Linux |
 | `tests/emulator_programs.rs` | Programas interativos em sessões, comandados pela entrada | Linux |
 | `tests/emulator_resources.rs` | Descritores liberados e logs sem conteúdo no emulador | Linux |
@@ -60,7 +62,7 @@ mkdir -p fuzz/corpus/session
 cargo +nightly fuzz run session fuzz/corpus/session tests/fixtures/vt
 ```
 
-Para medir a vazão, o snapshot e a mudança de largura:
+Para medir a vazão, o snapshot, a mudança de largura e a busca:
 
 ```sh
 cargo bench --features emulator --bench parser --bench screen

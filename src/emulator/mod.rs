@@ -17,6 +17,7 @@
 //! rats-runtime, e não desenha nada. `pty`, `process` e
 //! [`TerminalSession::spawn`] existem só no Linux.
 
+mod archive;
 mod block;
 mod config;
 mod diagnostics;
@@ -32,6 +33,7 @@ pub mod session;
 pub mod shell;
 pub mod vt;
 
+pub use archive::{BlockArchive, Retention};
 pub use block::{Block, RunningCommand};
 pub use config::{TerminalConfig, TerminalSize};
 pub use error::TerminalError;
