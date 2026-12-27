@@ -43,6 +43,9 @@ impl Home {
         command
             .env("HOME", &self.0)
             .env("LC_ALL", "C.UTF-8")
+            // No Ubuntu, /etc/zsh/zshrc chama compinit, que faz uma pergunta se os
+            // diretórios do sistema podem ser alterados por outros, como na CI.
+            .env("skip_global_compinit", "1")
             .env_remove("ZDOTDIR")
             .current_dir(&self.0);
         command
