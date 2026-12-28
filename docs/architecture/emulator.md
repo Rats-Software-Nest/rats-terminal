@@ -25,7 +25,7 @@ O pseudoterminal não conhece o programa, e o programa recebe só a ponta que lh
 
 Leitura e escrita bloqueiam a thread de quem chama, sem criar threads internas. O descritor é não bloqueante por baixo, e cada espera observa também um eventfd. `Pty::close` sinaliza esse eventfd, o que interrompe as duas operações mesmo que um processo em segundo plano mantenha o terminal aberto. As threads são das [sessões](sessoes).
 
-O programa lidera uma sessão própria, com o pseudoterminal como terminal de controle. Isso exige código entre `fork` e `exec`, o único trecho `unsafe` do emulador, com duas chamadas de sistema. O fim do programa é observado por um pidfd sem recolhê-lo, então os sinais nunca atingem um PID reaproveitado.
+O programa lidera uma sessão própria, com o pseudoterminal como terminal de controle. Isso exige código entre `fork` e `exec`, o único trecho `unsafe` do emulador, só com chamadas de sistema. Ele também devolve os sinais à ação padrão, porque um sinal ignorado por quem abriu o terminal seria herdado, e o Ctrl+C não funcionaria. O fim do programa é observado por um pidfd sem recolhê-lo, então os sinais nunca atingem um PID reaproveitado.
 
 ## Parser
 

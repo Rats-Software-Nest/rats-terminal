@@ -43,6 +43,8 @@ impl Process {
     /// não é obrigatório. Defina `TERM`, porque o valor herdado descreve o
     /// terminal de quem chamou. Não use `CommandExt::process_group`, que impede
     /// a criação da sessão.
+    ///
+    /// Todos os sinais começam com a ação padrão, mesmo os que quem chamou ignora.
     pub fn spawn(command: Command, peer: PtyPeer) -> Result<Self, TerminalError> {
         let pty_id = peer.id;
         match start(command, peer.fd) {
@@ -241,9 +243,16 @@ fn start(mut command: Command, peer: OwnedFd) -> io::Result<Process> {
         .stdout(peer.try_clone()?)
         .stderr(peer);
     // SAFETY: entre fork e exec só são permitidas operações seguras em sinais.
-    // O fechamento faz duas chamadas de sistema, sem alocar nem usar locks.
+    // O fechamento só faz chamadas de sistema, sem alocar nem usar locks.
     unsafe {
         command.pre_exec(|| {
+            // Um sinal ignorado continua assim depois do exec, e o shell não pode
+            // desfazer isso. Acontece com um terminal aberto em segundo plano por
+            // um script ou com nohup, e o Ctrl+C deixaria de funcionar nele.
+            for signal in 1..32 {
+                // SIGKILL e SIGSTOP não mudam, e a recusa não importa.
+                libc::signal(signal, libc::SIG_DFL);
+            }
             setsid()?;
             ioctl_tiocsctty(rustix::stdio::stdin())?;
             Ok(())
