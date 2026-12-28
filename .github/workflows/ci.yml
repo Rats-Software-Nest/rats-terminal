@@ -1,5 +1,9 @@
 name: Rust CI
-on: [push, pull_request]
+on:
+  push:
+    branches: [develop, main]
+  pull_request:
+    branches: [develop, main]
 permissions:
   contents: read
 jobs:
@@ -18,24 +22,43 @@ jobs:
           path: rats-terminal
           persist-credentials: false
       - run: rustup toolchain install stable --profile minimal --component rustfmt --component clippy
-      - run: cargo +stable fmt --check
-      - run: cargo +stable check --locked
-      - run: cargo +stable clippy --locked --all-targets --all-features -- -D warnings
-      - run: cargo +stable test --locked --all-features
-      - run: cargo +stable doc --locked --no-deps
-  # Check exigido pela proteção da branch. Por enquanto só Rustdoc;
-  # o site Sphinx + MyST entra quando o repositório ganhar docs/.
-  build-docs:
+      - run: cargo +stable fmt --all --check
+      - run: cargo +stable check --locked --jobs 5
+      - run: cargo +stable clippy --locked --all-targets --all-features --jobs 5 -- -D warnings
+      - run: cargo +stable test --locked --all-features --jobs 5
+      - run: cargo +stable test --locked --doc --jobs 5
+      - name: Combinações de features
+        shell: bash
+        env:
+          RUSTUP_TOOLCHAIN: stable
+        run: ./.github/scripts/check-features.sh
+      - name: Integração com o Zsh
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends zsh
+          cargo +stable test --locked --features emulator --test emulator_zsh --jobs 5 -- --ignored
+      - name: Conformidade com o xterm (esctest)
+        if: runner.os == 'Linux'
+        env:
+          ESCTEST_REV: 82893b9fcf97cedc5c856d70dc2fbfde8a3bc6bb
+        run: |
+          suite="$RUNNER_TEMP/esctest2"
+          git init --quiet "$suite"
+          git -C "$suite" fetch --quiet --depth 1 https://github.com/ThomasDickey/esctest2 "$ESCTEST_REV"
+          git -C "$suite" checkout --quiet FETCH_HEAD
+          RATS_ESCTEST="$suite/esctest" cargo +stable test --locked --features emulator --test emulator_conformance --jobs 5 -- --ignored
+  # Versão mínima declarada em rust-version no Cargo.toml.
+  msrv:
     runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: rats-terminal
-    env:
-      RUSTDOCFLAGS: -D warnings
     steps:
       - uses: actions/checkout@v6
         with:
-          path: rats-terminal
           persist-credentials: false
-      - run: rustup toolchain install stable --profile minimal
-      - run: cargo +stable doc --locked --no-deps --all-features
+      - name: Instalar a versão mínima do Rust
+        run: |
+          version=$(sed -n 's/^rust-version = "\(.*\)"$/\1/p' Cargo.toml)
+          test -n "$version"
+          rustup toolchain install "$version" --profile minimal --component clippy
+          echo "RUSTUP_TOOLCHAIN=$version" >> "$GITHUB_ENV"
+      - run: ./.github/scripts/check-features.sh

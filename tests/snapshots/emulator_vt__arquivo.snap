@@ -1,0 +1,22 @@
+---
+source: tests/emulator_vt.rs
+expression: "lines.join(\"\\n\")"
+---
+Osc("rats-block;1;1766800000000000;1500000;0;;printf \\'a%0Ab\\'")
+Csi(Header("m", [[0], [1], [38], [2], [10], [20], [30]]))
+Text("cor")
+Csi(Header("m", [[0]]))
+Text(" e 世界")
+Control(13)
+Control(10)
+Text("segunda")
+Control(13)
+Control(10)
+Osc("rats-block-end")
+Osc("rats-block;1;1766800002000000;900;130;ta;vim")
+Csi(Header("m", [[0], [4, 3], [58], [5], [9]]))
+Text("fim")
+Csi(Header("m", [[0]]))
+Control(13)
+Control(10)
+Osc("rats-block-end")
