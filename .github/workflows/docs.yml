@@ -30,10 +30,11 @@ jobs:
           name: documentacao-rats-terminal
           path: docs/_build/html
           if-no-files-found: error
-  # Publica só com a variável RATS_DOCS_PAGES=enabled no repositório ou na organização.
+  # Publica pela develop, a única branch que o ambiente github-pages aceita, e
+  # só com a variável RATS_DOCS_PAGES=enabled no repositório ou na organização.
   pages:
     needs: build-docs
-    if: github.event_name != 'pull_request' && vars.RATS_DOCS_PAGES == 'enabled'
+    if: github.ref == 'refs/heads/develop' && github.event_name != 'pull_request' && vars.RATS_DOCS_PAGES == 'enabled'
     runs-on: ubuntu-latest
     concurrency:
       group: docs-pages
