@@ -38,6 +38,16 @@ jobs:
           sudo apt-get update
           sudo apt-get install --yes --no-install-recommends zsh
           cargo +stable test --locked --features emulator --test emulator_zsh --jobs 5 -- --ignored
+      - name: Conformidade com o xterm (esctest)
+        if: runner.os == 'Linux'
+        env:
+          ESCTEST_REV: 82893b9fcf97cedc5c856d70dc2fbfde8a3bc6bb
+        run: |
+          suite="$RUNNER_TEMP/esctest2"
+          git init --quiet "$suite"
+          git -C "$suite" fetch --quiet --depth 1 https://github.com/ThomasDickey/esctest2 "$ESCTEST_REV"
+          git -C "$suite" checkout --quiet FETCH_HEAD
+          RATS_ESCTEST="$suite/esctest" cargo +stable test --locked --features emulator --test emulator_conformance --jobs 5 -- --ignored
   # Versão mínima declarada em rust-version no Cargo.toml.
   msrv:
     runs-on: ubuntu-latest

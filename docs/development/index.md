@@ -20,4 +20,5 @@ testing
 005-sessoes-api
 007-nucleo-hibrido
 008-historico-estruturado
+009-estabilizacao
 ```

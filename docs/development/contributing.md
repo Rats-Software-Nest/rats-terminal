@@ -25,6 +25,10 @@ cargo test --config 'patch."https://github.com/Rats-Software-Nest/rats-input".ra
 
 Dependências novas passam pela política do `deny.toml`: licenças permissivas, crates.io ou a organização Rats-Software-Nest, sem versões retiradas nem vulnerabilidades conhecidas.
 
+## Versões
+
+Para publicar, suba `version` no `Cargo.toml` e abra a seção da versão no `CHANGELOG.md` no mesmo PR. A promoção da `develop` para a `main` publica a versão. Se a tag já existe, a promoção não publica nada.
+
 ## Automação
 
 | Workflow | Quando | O que faz |
@@ -32,6 +36,8 @@ Dependências novas passam pela política do `deny.toml`: licenças permissivas,
 | `ci.yml` | PR, `develop` e `main` | Formatação, Clippy, testes e features nos três sistemas, e a versão mínima do Rust no Linux |
 | `docs.yml` | PR, `develop`, `main` e releases | Gera a documentação e guarda o artefato. Fora de PRs, publica no GitHub Pages se a variável `RATS_DOCS_PAGES` for `enabled` |
 | `security.yml` | PR, `develop`, `main` e toda segunda-feira | `cargo-deny` e `cargo-audit` |
-| `fuzz.yml` | PR que muda o parser e toda segunda-feira | Fuzzing do parser, por 1 minuto em PRs e 20 na execução semanal |
+| `fuzz.yml` | PR que muda o emulador e toda segunda-feira | Fuzzing do parser, da tela, das sessões e dos blocos em disco, por 1 minuto em PRs e 20 na execução semanal |
+| `benchmarks.yml` | PR que muda os benchmarks, `main` e toda segunda-feira | Mede o emulador e guarda os números, sem reprovar |
+| `release.yml` | Promoção da `develop` para a `main` | Testa, cria a tag e publica a release com a versão do `Cargo.toml` |
 
 O site publicado reúne a documentação da `develop` e a de cada versão estável com tag na `main`.

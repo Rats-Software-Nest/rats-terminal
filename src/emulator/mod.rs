@@ -1,4 +1,4 @@
-//! Núcleo de emulação de terminal, em desenvolvimento.
+//! Núcleo de emulação de terminal.
 //!
 //! [`TerminalSession`] é o ponto de entrada: roda um programa, mantém a tela e o
 //! histórico, avisa sobre mudanças e recebe a entrada do usuário. O módulo

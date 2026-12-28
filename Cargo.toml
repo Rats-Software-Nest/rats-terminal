@@ -1,9 +1,10 @@
 [package]
 name = "rats-terminal"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2024"
 rust-version = "1.92"
-description = "Backend Crossterm de terminal para aplicações rats"
+description = "Terminal hospedeiro e emulador de terminal para aplicações rats"
+license = "MIT OR Apache-2.0"
 repository = "https://github.com/Rats-Software-Nest/rats-terminal"
 publish = false
 
@@ -11,7 +12,7 @@ publish = false
 default = ["host"]
 # Controle do terminal hospedeiro para aplicações Ratatui.
 host = ["dep:crossterm", "dep:ratatui", "dep:rats-input", "dep:rats-runtime", "dep:tracing"]
-# Núcleo de emulação, em desenvolvimento. Não pode depender das dependências do host.
+# Núcleo de emulação. Não pode depender das dependências do host.
 emulator = ["dep:rats-input", "dep:rustix", "dep:tracing", "dep:unicode-width"]
 
 [dependencies]
@@ -95,6 +96,10 @@ required-features = ["emulator"]
 
 [[test]]
 name = "emulator_archive"
+required-features = ["emulator"]
+
+[[test]]
+name = "emulator_conformance"
 required-features = ["emulator"]
 
 [[test]]

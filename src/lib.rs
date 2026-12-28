@@ -3,7 +3,8 @@
 //! - `host` (feature `host`, ativa por padrão) controla o terminal em que a
 //!   aplicação roda, com restauração e eventos normalizados. Seus itens também
 //!   estão disponíveis na raiz do crate.
-//! - `emulator` (feature `emulator`) reserva o núcleo de emulação, ainda sem API.
+//! - `emulator` (feature `emulator`) roda programas em sessões de terminal, com
+//!   tela, histórico e entrada, sem desenhar nada.
 
 #[cfg(feature = "emulator")]
 pub mod emulator;

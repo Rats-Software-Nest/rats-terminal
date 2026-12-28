@@ -1,0 +1,33 @@
+name: Benchmarks
+# As máquinas da CI variam, então os números ficam registrados, sem reprovar.
+on:
+  pull_request:
+    branches: [develop, main]
+    paths:
+      - 'benches/**'
+      - '.github/workflows/benchmarks.yml'
+  push:
+    branches: [main]
+  schedule:
+    - cron: '0 11 * * 1'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  emulator:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install stable --profile minimal
+      - name: Medir
+        shell: bash
+        run: >
+          cargo +stable bench --locked --features emulator --bench parser --bench screen --
+          --warm-up-time 1 --measurement-time 3 | tee benchmarks.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: benchmarks
+          path: benchmarks.txt
+          if-no-files-found: error

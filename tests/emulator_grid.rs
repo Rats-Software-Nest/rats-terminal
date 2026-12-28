@@ -803,4 +803,18 @@ proptest! {
             assert_consistent(&screen);
         }
     }
+    #[test]
+    fn text_does_not_depend_on_how_it_is_split(parts in vec(anything(), 0..24)) {
+        let input = parts.concat();
+        let mut whole = Screen::new(size(12, 6)).unwrap();
+        feed(&mut whole, &input);
+        let mut split = Screen::new(size(12, 6)).unwrap();
+        let mut parser = Parser::new();
+        for byte in input.chunks(1) {
+            parser.advance(byte, |event| interpret(&mut split, event, &mut Vec::new()));
+        }
+        prop_assert_eq!(describe(&whole), describe(&split));
+        prop_assert_eq!(wrapped(&whole), wrapped(&split));
+        prop_assert_eq!(position(&whole), position(&split));
+    }
 }
