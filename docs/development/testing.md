@@ -17,6 +17,7 @@
 | `tests/emulator_blocks.rs` | Blocos: marcas OSC 133, limites, tela cheia e mudança de tamanho | Todos |
 | `tests/emulator_selection.rs` | Seleção, extração e busca na tela, no histórico e nos blocos | Todos |
 | `tests/emulator_archive.rs` | Blocos em disco: ida e volta, retenção, acesso simultâneo e arquivos estragados | Todos |
+| `tests/emulator_conformance.rs` | Bateria esctest, do xterm | Linux |
 | `tests/emulator_zsh.rs` | Integração com um Zsh de verdade | Linux |
 | `tests/emulator_programs.rs` | Programas interativos em sessões, comandados pela entrada | Linux |
 | `tests/emulator_resources.rs` | Descritores liberados e logs sem conteúdo no emulador | Linux |
@@ -43,9 +44,16 @@ Os testes com o Zsh também ficam ignorados, mas a CI do Linux o instala e os ro
 cargo test --features emulator --test emulator_zsh -- --ignored
 ```
 
+A bateria esctest é um programa externo em Python, com licença GPL, que não faz parte deste repositório. A CI do Linux a baixa na revisão fixada em `ci.yml`. Para rodar aqui:
+
+```sh
+git clone https://github.com/ThomasDickey/esctest2 /tmp/esctest2
+RATS_ESCTEST=/tmp/esctest2/esctest cargo test --features emulator --test emulator_conformance -- --ignored
+```
+
 ## Parser e tela
 
-As fixtures de `tests/fixtures/vt/` são saídas reais do vim, do less e do tmux, mais dois arquivos escritos à mão, com casos de protocolo e com as marcas de comandos. As gravações foram feitas em um terminal de 50 colunas por 12 linhas. Os eventos e as telas esperados ficam em `tests/snapshots/`. Depois de uma mudança intencional, gere de novo e revise o diff:
+As fixtures de `tests/fixtures/vt/` são saídas reais do vim, do less e do tmux, mais três arquivos escritos à mão, com casos de protocolo, com as marcas de comandos e com o formato dos blocos em disco. As gravações foram feitas em um terminal de 50 colunas por 12 linhas. Os eventos e as telas esperados ficam em `tests/snapshots/`. Depois de uma mudança intencional, gere de novo e revise o diff:
 
 ```sh
 INSTA_UPDATE=always cargo test --features emulator --test emulator_vt --test emulator_grid
@@ -60,6 +68,8 @@ mkdir -p fuzz/corpus/screen
 cargo +nightly fuzz run screen fuzz/corpus/screen tests/fixtures/vt
 mkdir -p fuzz/corpus/session
 cargo +nightly fuzz run session fuzz/corpus/session tests/fixtures/vt
+mkdir -p fuzz/corpus/archive
+cargo +nightly fuzz run archive fuzz/corpus/archive tests/fixtures/vt
 ```
 
 Para medir a vazão, o snapshot, a mudança de largura e a busca:

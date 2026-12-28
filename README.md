@@ -1,6 +1,6 @@
 # rats-terminal
 
-Biblioteca de terminal do ecossistema rats. O módulo `host` controla o terminal em que a aplicação Ratatui roda: tela alternativa, modo raw, mouse, foco, colagem, redimensionamento e restauração na saída, inclusive durante unwinding. O módulo `emulator` é o núcleo de emulação próprio, em desenvolvimento.
+Biblioteca de terminal do ecossistema rats. O módulo `host` controla o terminal em que a aplicação Ratatui roda: tela alternativa, modo raw, mouse, foco, colagem, redimensionamento e restauração na saída, inclusive durante unwinding. O módulo `emulator` é o núcleo de emulação próprio: roda programas em sessões e entrega a tela para a aplicação desenhar.
 
 ## Features
 
@@ -30,4 +30,8 @@ Para validar contra um checkout local de uma irmã, use um patch temporário, se
 cargo test --config 'patch."https://github.com/Rats-Software-Nest/rats-input".rats-input.path="../rats-input"'
 ```
 
-A documentação está em [`docs/`](docs/index.md): [instalação](docs/guide/installation.md), [uso do host](docs/guide/host.md), [arquitetura](docs/architecture/index.md), [logs](docs/reference/logs.md) e [contribuição](docs/development/contributing.md).
+A documentação está em [`docs/`](docs/index.md): [instalação](docs/guide/installation.md), [uso do host](docs/guide/host.md), [arquitetura](docs/architecture/index.md), [logs](docs/reference/logs.md), [conformidade](docs/reference/conformance.md) e [contribuição](docs/development/contributing.md).
+
+## Licença
+
+MIT ou Apache-2.0, à sua escolha. Veja [LICENSE-MIT](LICENSE-MIT) e [LICENSE-APACHE](LICENSE-APACHE).

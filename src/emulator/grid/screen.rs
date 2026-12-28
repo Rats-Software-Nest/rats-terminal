@@ -383,8 +383,42 @@ impl Screen {
 
     pub(in crate::emulator) fn print(&mut self, text: &str) {
         let charset = self.pen.charsets[self.pen.shift];
-        for character in text.chars() {
-            self.put(charset.map(character));
+        let mut rest = text;
+        while !rest.is_empty() {
+            // O caso mais comum, em que cada byte ocupa uma coluna.
+            let plain = if charset == Charset::Ascii && !self.insert {
+                let bytes = rest.bytes();
+                bytes.take_while(|byte| matches!(byte, b' '..=b'~')).count()
+            } else {
+                0
+            };
+            let (run, tail) = rest.split_at(plain);
+            self.put_ascii(run.as_bytes());
+            let mut characters = tail.chars();
+            if let Some(character) = characters.next() {
+                self.put(charset.map(character));
+            }
+            rest = characters.as_str();
+        }
+    }
+
+    /// O mesmo que [`Self::put`] para cada byte, sem o modo de inserção, mas uma
+    /// linha por vez.
+    fn put_ascii(&mut self, mut text: &[u8]) {
+        if let Some(&last) = text.last() {
+            self.last = Some(last.into());
+        }
+        while !text.is_empty() {
+            if self.pen.wrap_pending && self.autowrap {
+                self.wrap(Wrap::Full);
+            }
+            let column = self.pen.column;
+            let (now, later) = text.split_at(text.len().min(self.columns - column));
+            self.rows[self.pen.row].write_ascii(column, now, self.pen.style);
+            let end = column + now.len();
+            self.pen.column = end.min(self.columns - 1);
+            self.pen.wrap_pending = end == self.columns;
+            text = later;
         }
     }
 

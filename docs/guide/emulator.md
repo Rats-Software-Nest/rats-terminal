@@ -3,7 +3,7 @@
 O emulador roda programas em sessões independentes. Cada uma mantém a tela e o histórico, avisa sobre mudanças e recebe a entrada do usuário. Os programas só rodam no Linux. Ele não desenha nada: isso cabe à aplicação. O emulador exige a feature `emulator`:
 
 ```toml
-rats-terminal = { git = "https://github.com/Rats-Software-Nest/rats-terminal", rev = "<commit>", default-features = false, features = ["emulator"] }
+rats-terminal = { git = "https://github.com/Rats-Software-Nest/rats-terminal", tag = "v0.2.0", default-features = false, features = ["emulator"] }
 ```
 
 ## Abrir uma sessão
@@ -17,7 +17,7 @@ let mut session = TerminalSession::spawn(Command::new("bash"), TerminalConfig::n
 let events = session.take_events().expect("primeira chamada");
 ```
 
-O comando pode ser um shell ou qualquer outro programa. Sem `TERM` definido nele, a sessão usa `xterm-256color` e `COLORTERM=truecolor`. vim, less, nano, htop e tmux funcionam assim. O valor descreve o xterm inteiro, então um programa pode usar algo que ainda não existe aqui, e isso é ignorado.
+O comando pode ser um shell ou qualquer outro programa. Sem `TERM` definido nele, a sessão usa `xterm-256color` e `COLORTERM=truecolor`. vim, less, nano, htop e tmux funcionam assim. O valor descreve o xterm inteiro, então um programa pode usar algo que ainda não existe aqui, e isso é ignorado. A [conformidade](../reference/conformance.md) lista o que falta.
 
 `TerminalConfig::history_lines` define quantas linhas ficam guardadas. O padrão é 10 mil.
 

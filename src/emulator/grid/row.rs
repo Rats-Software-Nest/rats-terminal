@@ -138,6 +138,16 @@ impl Row {
         self.used = self.used.max(end);
     }
 
+    /// Escreve caracteres ASCII visíveis, que precisam caber.
+    pub(super) fn write_ascii(&mut self, column: usize, text: &[u8], style: Style) {
+        let end = column + text.len();
+        self.touch(column, end);
+        for (cell, &byte) in self.cells[column..end].iter_mut().zip(text) {
+            *cell = Cell::new(byte.into(), CellWidth::Narrow, style);
+        }
+        self.used = self.used.max(end);
+    }
+
     /// Junta uma marca de largura zero ao caractere que ocupa a coluna.
     pub(super) fn combine(&mut self, column: usize, mark: char) {
         let spacer = self.cells[column].width() == CellWidth::Spacer;

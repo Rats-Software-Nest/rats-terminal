@@ -17,7 +17,7 @@ A normalização reduz maiúsculas ASCII para minúsculas, mantém a caixa de Un
 (emulador)=
 ## Emulador
 
-Exige a feature `emulator`. Os itens ficam em `rats_terminal::emulator`. `TerminalSession::spawn`, `pty` e `process` só existem no Linux. Novos eventos, erros e opções podem ser acrescentados sem quebrar quem já usa a API.
+Exige a feature `emulator`. Os itens ficam em `rats_terminal::emulator`. `TerminalSession::spawn`, `pty` e `process` só existem no Linux. Novos eventos, erros e opções podem ser acrescentados sem quebrar quem já usa a API. Enquanto a versão for 0.x, uma mudança incompatível sobe o segundo número.
 
 ### Sessões
 
