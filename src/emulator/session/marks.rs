@@ -29,7 +29,7 @@ impl Mark {
             b"C" => Some(Self::Output {
                 command: fields
                     .find_map(|field| field.strip_prefix(b"cmdline_url="))
-                    .and_then(command),
+                    .and_then(decode_command),
             }),
             b"D" => Some(Self::Finished {
                 exit_code: fields
@@ -42,7 +42,7 @@ impl Mark {
 }
 
 /// Desfaz o `%XX`. Controles viram espaços, exceto quebras de linha e tabulações.
-fn command(encoded: &[u8]) -> Option<String> {
+pub(in crate::emulator) fn decode_command(encoded: &[u8]) -> Option<String> {
     let mut bytes = Vec::with_capacity(encoded.len());
     let mut rest = encoded;
     while let [first, tail @ ..] = rest {

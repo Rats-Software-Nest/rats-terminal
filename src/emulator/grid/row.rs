@@ -71,10 +71,7 @@ impl Row {
     pub fn text(&self) -> String {
         let mut text = String::with_capacity(self.cells.len());
         for cell in &self.cells {
-            if cell.width() != CellWidth::Spacer {
-                text.push(cell.character());
-                text.push_str(cell.combining());
-            }
+            cell.push_to(&mut text);
         }
         text.truncate(text.trim_end_matches(' ').len());
         text

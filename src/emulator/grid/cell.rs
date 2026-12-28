@@ -69,6 +69,14 @@ impl Cell {
         self.character == ' ' && self.combining.is_none() && self.width == CellWidth::Narrow
     }
 
+    /// Acrescenta o texto da célula.
+    pub(super) fn push_to(&self, text: &mut String) {
+        if self.width != CellWidth::Spacer {
+            text.push(self.character);
+            text.push_str(self.combining());
+        }
+    }
+
     pub(super) fn combine(&mut self, mark: char) {
         let marks = self.combining();
         if marks.chars().count() < COMBINING_LIMIT {

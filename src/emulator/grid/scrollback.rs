@@ -46,6 +46,10 @@ impl Scrollback {
         self.rows.iter()
     }
 
+    pub fn get(&self, index: usize) -> Option<&Row> {
+        self.rows.get(index)
+    }
+
     pub fn push(&mut self, row: Row) {
         if self.line_limit == 0 {
             return;

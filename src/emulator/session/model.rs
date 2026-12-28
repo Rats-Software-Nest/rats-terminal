@@ -6,7 +6,7 @@ use super::{TerminalSnapshot, marks::Mark};
 use crate::emulator::{
     Block, TerminalConfig, TerminalError, TerminalSize,
     block::Blocks,
-    grid::{Cursor, Place, Row, Screen},
+    grid::{Cursor, Place, Position, Query, Row, Screen, SelectionMode, TextRange},
     vt::{Event, Parser, interpret},
 };
 
@@ -106,6 +106,50 @@ impl Model {
         self.changed_from(previous)
     }
 
+    /// Leva a visão até uma linha, se ela não está visível. Devolve se mudou.
+    pub fn scroll_to(&mut self, line: i64) -> bool {
+        let previous = self.offset;
+        let height = self.screen.rows().len() as i64;
+        let received = self.screen.history_received() as i64;
+        let top = received - previous as i64;
+        if !self.screen.modes().alternate_screen && !(top..top + height).contains(&line) {
+            let above = received.saturating_sub(line).saturating_add(height / 2);
+            self.offset = usize::try_from(above).unwrap_or(0);
+        }
+        self.changed_from(previous)
+    }
+
+    pub fn start_selection(&mut self, origin: Position, mode: SelectionMode) {
+        self.screen.start_selection(origin, mode);
+        self.changed();
+    }
+
+    pub fn extend_selection(&mut self, head: Position) {
+        self.screen.extend_selection(head);
+        self.changed();
+    }
+
+    pub fn select_all(&mut self) {
+        self.screen.select_all();
+        self.changed();
+    }
+
+    /// Devolve se havia uma seleção.
+    pub fn clear_selection(&mut self) -> bool {
+        let cleared = self.screen.clear_selection();
+        self.revision += u64::from(cleared);
+        cleared
+    }
+
+    pub fn selected_text(&self) -> Option<String> {
+        let text = self.screen.text(self.screen.selection()?);
+        (!text.is_empty()).then_some(text)
+    }
+
+    pub fn find(&self, query: &Query) -> Vec<TextRange> {
+        self.screen.find(query)
+    }
+
     fn changed_from(&mut self, previous: usize) -> bool {
         self.offset = self.offset.min(self.screen.history().len());
         let changed = self.offset != previous;
@@ -153,6 +197,8 @@ impl Model {
             live_start: (!screen.modes().alternate_screen)
                 .then(|| screen.anchor_line(Place::Prompt))
                 .flatten(),
+            first_line: screen.history_received() as i64 - offset as i64,
+            selection: screen.selection(),
             running: self.blocks.as_ref().and_then(Blocks::running),
             revision: self.revision,
         }

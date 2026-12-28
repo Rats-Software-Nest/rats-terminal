@@ -10,6 +10,7 @@ use super::{
     cursor::Pen,
     reflow::{Mark, join, reflow},
     scrollback::Scrollback,
+    selection::Selecting,
 };
 use crate::emulator::{TerminalError, TerminalSize};
 
@@ -33,10 +34,10 @@ pub(in crate::emulator) enum Direction {
 /// Tela visível de um terminal e o histórico das linhas que saíram dela.
 #[derive(Clone, Debug)]
 pub struct Screen {
-    rows: Vec<Row>,
+    pub(super) rows: Vec<Row>,
     /// Só da tela principal.
-    history: Scrollback,
-    columns: usize,
+    pub(super) history: Scrollback,
+    pub(super) columns: usize,
     pen: Pen,
     saved: Pen,
     /// Primeira e última linha da região de rolagem.
@@ -49,11 +50,12 @@ pub struct Screen {
     cursor_blinking: Option<bool>,
     modes: Modes,
     /// Tela principal, guardada enquanto a alternativa está em uso.
-    main: Option<Hidden>,
+    pub(super) main: Option<Hidden>,
     /// Último caractere escrito, para `REP`.
     last: Option<char>,
-    /// Pontos da tela principal, por [`Place`].
-    anchors: Anchors,
+    /// Pontos do texto, por [`Place`].
+    pub(super) anchors: Anchors,
+    pub(super) selecting: Option<Selecting>,
     /// Quantas vezes o histórico foi apagado a pedido do programa.
     wipes: u64,
     /// Quantas vezes a tela alternativa foi usada.
@@ -73,7 +75,7 @@ enum LineBreak {
 }
 
 #[derive(Clone, Debug)]
-struct Hidden {
+pub(super) struct Hidden {
     rows: Vec<Row>,
     saved: Pen,
 }
@@ -117,6 +119,7 @@ impl Screen {
             main: None,
             last: None,
             anchors: Anchors::default(),
+            selecting: None,
             wipes: 0,
             alternations: 0,
             line_break: LineBreak::None,
@@ -182,6 +185,7 @@ impl Screen {
         let history = &mut self.history;
         let anchors = &mut self.anchors;
         if let Some(Hidden { rows: main, saved }) = &mut self.main {
+            self.selecting = None;
             crop(
                 &mut self.rows,
                 [&mut self.pen, &mut self.saved],
@@ -220,6 +224,7 @@ impl Screen {
         blank.wipes = self.wipes + 1;
         blank.alternations = self.alternations;
         blank.anchors = self.anchors;
+        blank.clear_selection();
         blank.anchors_to_top();
         *self = blank;
     }
@@ -247,6 +252,7 @@ impl Screen {
         if self.main.is_some() {
             return;
         }
+        self.clear_selection();
         let blank = Row::new(self.columns, self.pen.style.erased());
         let blank = vec![blank; self.rows.len()];
         self.main = Some(Hidden {
@@ -263,6 +269,7 @@ impl Screen {
         let Some(main) = self.main.take() else {
             return false;
         };
+        self.clear_selection();
         self.rows = main.rows;
         self.saved = main.saved;
         self.modes.alternate_screen = false;
@@ -273,7 +280,7 @@ impl Screen {
         self.alternations
     }
 
-    // Pontos do texto. Só a tela principal os tem.
+    // Pontos do texto. Os da seleção ficam em `selection.rs`.
 
     /// Marca a posição do cursor.
     pub(in crate::emulator) fn set_anchor(&mut self, place: Place) {
@@ -332,11 +339,14 @@ impl Screen {
 
     /// Acompanha linhas deslocadas sem passar pelo histórico.
     fn shift_anchors(&mut self, top: usize, bottom: usize, direction: Direction, count: usize) {
-        if self.main.is_some() {
-            return;
-        }
         let received = self.history.received() as i64;
-        for anchor in self.anchors.iter_mut().flatten() {
+        // Os outros são da tela principal, que não está se movendo.
+        let hidden = if self.main.is_some() {
+            Place::SelectionOrigin as usize
+        } else {
+            0
+        };
+        for anchor in self.anchors[hidden..].iter_mut().flatten() {
             let Ok(row) = usize::try_from(anchor.line - received) else {
                 continue;
             };
@@ -595,8 +605,11 @@ impl Screen {
             Extent::ToStart => false,
             Extent::All => true,
         };
-        if everything && self.main.is_none() {
-            self.anchors_to_top();
+        if everything {
+            self.clear_selection_on_screen();
+            if self.main.is_none() {
+                self.anchors_to_top();
+            }
         }
         self.erase_line(extent);
         for row in &mut self.rows[others] {
@@ -823,7 +836,7 @@ fn fit(
     };
     // Depois do último texto só há espaço livre.
     let last = top + rows.len() - 1;
-    let [prompt, output] = anchors.map(|anchor| {
+    let [prompt, output, origin, head] = anchors.map(|anchor| {
         let anchor = anchor.unwrap_or(Anchor {
             line: oldest,
             column: 0,
@@ -845,13 +858,15 @@ fn fit(
         },
         prompt,
         output,
+        origin,
+        head,
     ];
     lines.extend(rows.drain(..));
     if reflowed {
         lines = reflow(lines, columns, &mut marks);
     }
 
-    let [cursor_mark, saved_mark, top_mark, prompt_mark, output_mark] = marks;
+    let [cursor_mark, saved_mark, top_mark, anchor_marks @ ..] = marks;
     let needed = lines.len().saturating_sub(height);
     let first = if full {
         needed
@@ -872,7 +887,7 @@ fn fit(
     let bottom = first + height - 1;
     let renumbered = history.received() as i64 - first as i64;
     history.restore(lines);
-    for (anchor, mark) in anchors.iter_mut().zip([prompt_mark, output_mark]) {
+    for (anchor, mark) in anchors.iter_mut().zip(anchor_marks) {
         if let Some(anchor) = anchor {
             *anchor = if anchor.line < oldest {
                 // Continua antes de tudo que restou.

@@ -48,6 +48,39 @@ Os avisos são reunidos, então não é preciso acompanhar o ritmo do programa. 
 
 `scroll` move a visão: positivo sobe, negativo desce. Enquanto o usuário lê o histórico, a saída nova não tira as linhas do lugar. Chame `scroll_to_end` quando ele voltar a digitar, se quiser esse comportamento.
 
+## Selecionar e copiar
+
+O mouse só é da aplicação quando `Modes::mouse` é `MouseTracking::Off`. É costume deixar o Shift forçar a seleção.
+
+```rust
+use rats_terminal::emulator::grid::SelectionMode;
+
+// Botão pressionado, movimento e cópia.
+let origin = snapshot.position(row, column);
+session.start_selection(origin, SelectionMode::Character);
+session.extend_selection(session.snapshot().position(row, column));
+let text = session.selected_text();
+```
+
+- Pegue a posição no snapshot que foi desenhado, para que ela seja a do texto que o usuário viu.
+- `SelectionMode::Word` serve ao clique duplo e `SelectionMode::Line`, ao triplo.
+- `TerminalSnapshot::selection` traz o trecho selecionado, e `columns_of` diz quais colunas destacar em cada linha visível.
+- `selected_text` não divide as linhas que só a margem dividiu e não inclui os espaços no fim delas.
+- A seleção acompanha a rolagem e a mudança de tamanho. Desfaça-a com `clear_selection` quando o usuário digitar, se quiser o comportamento de outros terminais.
+
+## Procurar
+
+```rust
+use rats_terminal::emulator::grid::Query;
+
+let found = session.find(&Query::new("erro"));
+if let Some(last) = found.last() {
+    session.scroll_to(last.start.line);
+}
+```
+
+`Query::new` ignora maiúsculas, e `Query::case_sensitive` não. A busca cobre a tela e o histórico, não aceita expressões regulares e devolve até 10 mil trechos. Destaque-os com `columns_of`. Procure de novo depois de uma mudança de largura e, com algum intervalo, quando houver saída nova. `Block::find` procura em um bloco.
+
 ## Enviar a entrada
 
 `TerminalSession::send` recebe um evento do rats-input e o traduz conforme os modos do programa.
@@ -89,7 +122,35 @@ Qualquer programa pode escrever essas marcas, então um bloco pode mostrar um co
 
 Os comandos e as saídas podem ter segredos. Eles ficam só na memória, até o limite, até o usuário limpar a tela com `clear` ou até a sessão ser descartada. Para não os guardar, use `TerminalConfig::capture_blocks = false`.
 
-Limites da integração com o Zsh:
+`Block::text` devolve a saída sem estilos.
+
+### Guardar em disco
+
+A biblioteca não grava nada sozinha. Se o usuário quiser manter os comandos entre execuções, crie um `BlockArchive` e escolha o que guardar:
+
+```rust
+use rats_terminal::emulator::{BlockArchive, Retention};
+use std::time::Duration;
+
+let archive = BlockArchive::open(
+    "/home/ana/.local/state/rats/term/blocos",
+    Retention {
+        max_bytes: 16 * 1024 * 1024,
+        max_age: Duration::from_secs(30 * 24 * 60 * 60),
+    },
+)?;
+archive.append(&block)?;
+let saved = archive.load()?;
+```
+
+- Deixe desligado até o usuário pedir. As saídas podem ter senhas e ficam no disco sem criptografia.
+- O diretório precisa existir. Só o usuário pode ler o arquivo, no Unix.
+- `append` devolve falso quando o bloco sozinho passa do limite.
+- `clear` apaga tudo. O `clear` do shell não apaga o arquivo.
+- Os métodos esperam pelo disco. Use outra thread.
+
+### Limites da integração com o Zsh
+
 
 - Um comando que começa com espaço vira bloco sem o texto dele, se `HIST_IGNORE_SPACE` está ligado.
 - Só os primeiros 4096 bytes do comando são informados.

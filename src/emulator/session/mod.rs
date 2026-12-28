@@ -60,11 +60,13 @@ use std::{
 use tracing::Span;
 
 use super::{
-    Block, TerminalConfig, TerminalError, TerminalEvent, TerminalSize, diagnostics::SESSION,
-    grid::Screen, input::encode,
+    Block, TerminalConfig, TerminalError, TerminalEvent, TerminalSize,
+    diagnostics::SESSION,
+    grid::{Position, Query, Screen, SelectionMode, TextRange},
+    input::encode,
 };
 use lock::FairMutex;
-pub(super) use marks::Mark;
+pub(super) use marks::{Mark, decode_command};
 use model::{Effects, Model};
 #[cfg(target_os = "linux")]
 use program::Program;
@@ -243,6 +245,69 @@ impl TerminalSession {
         if changed {
             self.shared.signals.changed(None, false);
         }
+    }
+
+    /// Leva a visão até uma linha, se ela não está visível. Serve para mostrar o
+    /// que [`Self::find`] encontrou. Sem efeito na tela alternativa.
+    pub fn scroll_to(&self, line: i64) {
+        let changed = self.shared.model.lock().scroll_to(line);
+        if changed {
+            self.shared.signals.changed(None, false);
+        }
+    }
+
+    /// Começa uma seleção, no lugar da anterior. Em
+    /// [`SelectionMode::Character`], nada fica selecionado até
+    /// [`Self::extend_selection`].
+    ///
+    /// A seleção acompanha o texto quando a tela rola ou muda de tamanho. Ela é
+    /// desfeita quando a tela é limpa, quando o programa troca entre a tela
+    /// principal e a alternativa e quando a alternativa muda de tamanho. Se o
+    /// programa escrever por cima, ela passa a valer para o texto novo.
+    pub fn start_selection(&self, origin: Position, mode: SelectionMode) {
+        self.select(|model| model.start_selection(origin, mode));
+    }
+
+    /// Leva a seleção até uma posição, incluindo a célula dela. Sem efeito se
+    /// nenhuma começou.
+    pub fn extend_selection(&self, head: Position) {
+        self.select(|model| model.extend_selection(head));
+    }
+
+    /// Seleciona a tela e o histórico. Na tela alternativa, só ela.
+    pub fn select_all(&self) {
+        self.select(Model::select_all);
+    }
+
+    fn select(&self, change: impl FnOnce(&mut Model)) {
+        change(&mut self.shared.model.lock());
+        self.shared.signals.changed(None, false);
+    }
+
+    pub fn clear_selection(&self) {
+        let cleared = self.shared.model.lock().clear_selection();
+        if cleared {
+            self.shared.signals.changed(None, false);
+        }
+    }
+
+    /// Copia o texto selecionado, sem estilos. `None` se não há nenhum.
+    ///
+    /// Uma linha dividida só pela margem sai inteira, e os espaços no fim das
+    /// linhas ficam de fora.
+    pub fn selected_text(&self) -> Option<String> {
+        self.shared.model.lock().selected_text()
+    }
+
+    /// Procura na tela e no histórico, do mais antigo para o mais recente. Na
+    /// tela alternativa, só nela.
+    ///
+    /// Os trechos continuam certos enquanto a tela rola. Depois de uma mudança de
+    /// largura ou de saída nova, procure de novo. Acima de
+    /// [`Query::MATCH_LIMIT`], só os mais recentes são devolvidos. A sessão espera
+    /// durante a busca, então não a repita a cada evento.
+    pub fn find(&self, query: &Query) -> Vec<TextRange> {
+        self.shared.model.lock().find(query)
     }
 
     /// Encerra o programa como o fechamento de uma janela, conforme

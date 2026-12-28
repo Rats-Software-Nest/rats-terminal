@@ -6,7 +6,7 @@ use std::hint::black_box;
 use criterion::{Criterion, Throughput, criterion_group, criterion_main};
 use rats_terminal::emulator::{
     TerminalConfig, TerminalSession, TerminalSize,
-    grid::Screen,
+    grid::{Query, Screen},
     vt::{Parser, interpret},
 };
 
@@ -70,6 +70,16 @@ fn session(criterion: &mut Criterion) {
             session.resize(size(80)).unwrap();
             session.resize(size(200)).unwrap();
         });
+    });
+    for (name, wanted) in [("ausente", "palavrão"), ("frequente", "palavra")] {
+        let query = Query::new(wanted);
+        group.bench_function(format!("busca-{name}"), |bencher| {
+            bencher.iter(|| black_box(session.find(&query)));
+        });
+    }
+    session.select_all();
+    group.bench_function("copia-de-tudo", |bencher| {
+        bencher.iter(|| black_box(session.selected_text()));
     });
     group.finish();
 }

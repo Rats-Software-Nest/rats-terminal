@@ -7,6 +7,10 @@ pub(in crate::emulator) enum Place {
     Prompt,
     /// Começo da saída do comando em execução.
     Output,
+    /// Onde a seleção começou.
+    SelectionOrigin,
+    /// Até onde ela foi levada.
+    SelectionHead,
 }
 
 /// Uma posição que continua válida quando a linha passa da tela para o
@@ -22,4 +26,6 @@ pub(super) struct Anchor {
     pub column: usize,
 }
 
-pub(super) type Anchors = [Option<Anchor>; 2];
+/// Um ponto por [`Place`]. Os da seleção vêm por último e valem também na tela
+/// alternativa.
+pub(super) type Anchors = [Option<Anchor>; 4];
