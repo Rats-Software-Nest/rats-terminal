@@ -1,5 +1,9 @@
 # Histórico
 
+## Não lançado
+
+- A documentação de uma versão nova é publicada pela `develop`, a única branch que o ambiente do site aceita.
+
 ## 0.2.0
 
 Primeira versão com o emulador. A API dele pode mudar entre versões 0.x.
