@@ -984,6 +984,7 @@ dependencies = [
  "criterion",
  "crossterm",
  "insta",
+ "libc",
  "proptest",
  "ratatui",
  "rats-core",

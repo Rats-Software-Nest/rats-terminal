@@ -113,6 +113,24 @@ fn program_leads_a_session_with_the_pty_as_controlling_terminal() {
 }
 
 #[test]
+fn program_does_not_inherit_ignored_signals() {
+    // Como em um terminal aberto em segundo plano por um script, ou com nohup.
+    // SAFETY: só muda a ação dos sinais, sem instalar uma função.
+    unsafe {
+        libc::signal(libc::SIGINT, libc::SIG_IGN);
+        libc::signal(libc::SIGHUP, libc::SIG_IGN);
+    }
+    let mut terminal = start("grep SigIgn /proc/self/status; echo pronto; read -r _");
+    terminal.expect("pronto");
+    let output = &terminal.output;
+    assert!(output.contains("SigIgn:\t0000000000000000"), "{output:?}");
+    // O Ctrl+C digitado encerra o programa.
+    terminal.send("\x03");
+    let status = terminal.process.wait().unwrap();
+    assert_eq!(status.signal(), Some(libc::SIGINT));
+}
+
+#[test]
 fn program_inherits_only_its_own_end_of_the_pty() {
     let output = start("ls -l /proc/self/fd").finish();
     assert_eq!(output.matches("/dev/pts/").count(), 3, "{output}");

@@ -2,6 +2,7 @@
 
 ## Não lançado
 
+- Corrigido o Ctrl+C que não chegava aos programas quando a aplicação era aberta em segundo plano por um script ou com `nohup`. O programa não herda mais os sinais ignorados.
 - A documentação de uma versão nova é publicada pela `develop`, a única branch que o ambiente do site aceita.
 
 ## 0.2.0
