@@ -3,7 +3,7 @@
 O emulador roda programas em sessões independentes. Cada uma mantém a tela e o histórico, avisa sobre mudanças e recebe a entrada do usuário. Os programas só rodam no Linux. Ele não desenha nada: isso cabe à aplicação. O emulador exige a feature `emulator`:
 
 ```toml
-rats-terminal = { git = "https://github.com/Rats-Software-Nest/rats-terminal", tag = "v0.2.0", default-features = false, features = ["emulator"] }
+rats-terminal = { git = "https://github.com/Rats-Software-Nest/rats-terminal", tag = "v0.2.1", default-features = false, features = ["emulator"] }
 ```
 
 ## Abrir uma sessão
