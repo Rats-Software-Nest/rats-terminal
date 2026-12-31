@@ -53,5 +53,6 @@ jobs:
             exit 0
           fi
           gh release create "$tag" --verify-tag --title "$tag" --notes-file "$notes"
-          # Uma release criada com este token não dispara outros workflows.
-          gh workflow run docs.yml --ref main
+          # Uma release criada com este token não dispara outros workflows. O site
+          # só pode ser publicado pela develop.
+          gh workflow run docs.yml --ref develop

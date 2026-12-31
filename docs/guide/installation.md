@@ -6,7 +6,7 @@ O crate não está publicado no crates.io. Declare-o como dependência Git, fixa
 
 ```toml
 [dependencies]
-rats-terminal = { git = "https://github.com/Rats-Software-Nest/rats-terminal", tag = "v0.2.0" }
+rats-terminal = { git = "https://github.com/Rats-Software-Nest/rats-terminal", tag = "v0.2.1" }
 ```
 
 Use as mesmas referências de rats-input e rats-runtime que constam no `Cargo.toml` do rats-terminal. Referências diferentes para a mesma biblioteca viram crates distintos para o Cargo, e os tipos deixam de ser compatíveis.

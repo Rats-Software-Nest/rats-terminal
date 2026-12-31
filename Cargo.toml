@@ -1,6 +1,6 @@
 [package]
 name = "rats-terminal"
-version = "0.2.0"
+version = "0.2.1"
 edition = "2024"
 rust-version = "1.92"
 description = "Terminal hospedeiro e emulador de terminal para aplicações rats"
@@ -13,7 +13,7 @@ default = ["host"]
 # Controle do terminal hospedeiro para aplicações Ratatui.
 host = ["dep:crossterm", "dep:ratatui", "dep:rats-input", "dep:rats-runtime", "dep:tracing"]
 # Núcleo de emulação. Não pode depender das dependências do host.
-emulator = ["dep:rats-input", "dep:rustix", "dep:tracing", "dep:unicode-width"]
+emulator = ["dep:libc", "dep:rats-input", "dep:rustix", "dep:tracing", "dep:unicode-width"]
 
 [dependencies]
 ratatui = { version = "0.30.2", default-features = false, features = ["crossterm_0_29"], optional = true }
@@ -24,6 +24,8 @@ tracing = { version = "0.1", default-features = false, features = ["std"], optio
 unicode-width = { version = "0.2", default-features = false, optional = true }
 
 [target.'cfg(target_os = "linux")'.dependencies]
+# Só para a ação padrão dos sinais, que o rustix não oferece.
+libc = { version = "0.2", optional = true }
 rustix = { version = "1.1", features = ["event", "process", "pty", "stdio", "termios"], optional = true }
 
 [dev-dependencies]
@@ -36,6 +38,7 @@ vte = { version = "0.15", default-features = false, features = ["std"] }
 rats-core = { git = "https://github.com/Rats-Software-Nest/rats-core", rev = "94bf7655a67a9447ab08fd4b23e8ec194d745900", version = "0.1.0" }
 
 [target.'cfg(target_os = "linux")'.dev-dependencies]
+libc = "0.2"
 rustix = { version = "1.1", features = ["event", "process", "pty", "stdio", "termios"] }
 
 [[test]]
