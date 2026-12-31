@@ -110,8 +110,9 @@ source = "git+https://github.com/Rats-Software-Nest/rats-input?tag=v0.1.1#6d61aa
 
 [[package]]
 name = "rats-terminal"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
+ "libc",
  "rats-input",
  "rustix",
  "tracing",
